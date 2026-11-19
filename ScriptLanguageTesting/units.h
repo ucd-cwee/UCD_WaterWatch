@@ -3,15 +3,132 @@
 #define DECL_UNIT_LITERALS
 #include "Strings.h"
 #include "types.h"
-#include <concurrent_unordered_map.h>
+// #include <concurrent_unordered_map.h>
 #include <array>
 #include <limits>
 #include <sstream>
+#include "atomic_tree.h"
 
 namespace GL {
+    template <typename Key, typename Value, short max_length>
+    class fixed_map {
+    private:
+        Key keys[max_length]{ 0 };
+        Value values[max_length]{ 0 };
+        short current_length{ 0 };
+        Value(*make_value)(Key const&);
+
+        static_assert(std::is_pod_v<Key>, "Key type must be POD");
+        static_assert(std::is_pod_v<Value>, "Value type must be POD");
+        static_assert(max_length > 1, "Length of fixed map must be at least 2");
+
+        // Primary template: defaults to false
+        template <typename T, typename U = T, typename = void>
+        struct has_equality : std::false_type {};
+
+        // Specialization: enabled only if (t == u) is a valid expression
+        template <typename T, typename U>
+        struct has_equality<T, U, std::void_t<decltype(std::declval<const T&>() == std::declval<const U&>())>> : std::true_type {};
+
+        template <typename T>
+        __forceinline bool are_equal(const T& a, const T& b) {
+            if constexpr (has_equality<T, T>::value) {
+                return a == b;
+            }
+            else {
+                return std::memcmp(&a, &b, sizeof(T)) == 0; // Fallback behavior
+            }
+        }
+
+    public:
+        fixed_map(Value(*make_value_f)(Key const&) = +[](Key const&) -> Value { return {}; }) : make_value{ make_value_f } {};
+        fixed_map(fixed_map const&) = delete;
+        fixed_map(fixed_map&&) noexcept = delete;
+        fixed_map& operator=(fixed_map const&) = delete;
+        fixed_map& operator=(fixed_map&&) noexcept = delete;
+        ~fixed_map() = default;
+
+        __declspec(noinline) short find(Key const& key) {
+            for (short i = current_length - 1; i >= 0; --i) {
+                if (are_equal(keys[i], key))
+                    return i;
+
+
+                //if (std::memcmp(&keys[i], &key, sizeof(Key)) == 0)
+                    // if (keys[i] == key)
+                    //return i;
+            }
+            return -1;
+        };
+        __declspec(noinline) Value& insert(Key const& key, Value&& value) {
+            if (current_length >= max_length) {
+                for (short i = 0; i < (max_length - 1); ++i) {
+                    keys[i] = keys[i + 1];
+                    values[i] = values[i + 1];
+                }
+                keys[max_length - 1] = key;
+                return values[max_length - 1] = std::forward<Value>(value);
+            }
+            else {
+                keys[current_length] = key;
+                return values[current_length++] = std::forward<Value>(value);
+            }
+        };
+        __declspec(noinline) Value& find_or_insert(Key const& key) {
+            if (short i = find(key); i >= 0) return values[i];
+            else return insert(key, make_value(key));
+        };
+        __declspec(noinline) Value& operator[](Key const& key) {
+            return find_or_insert(key);
+        };
+    };
+
+
 #ifdef DECL_UNIT_LITERALS 
     class radian;
 #endif
+    static constexpr uint64_t double_to_bits_cxx17(double value) {
+        if (value != value) {
+            return 0x7FF8000000000000ULL; // NaN
+        }
+
+        uint64_t sign = (value < 0.0) ? (1ULL << 63) : 0ULL;
+        double abs_val = (value < 0.0) ? -value : value;
+
+        if (abs_val == 0.0) {
+            return sign;
+        }
+        if (abs_val > std::numeric_limits<double>::max()) {
+            return sign | 0x7FF0000000000000ULL; // Infinity
+        }
+
+        int exp = 1023;
+        while (abs_val >= 2.0) {
+            abs_val *= 0.5;
+            ++exp;
+        }
+        while (abs_val < 1.0 && exp > 1) {
+            abs_val *= 2.0;
+            --exp;
+        }
+
+        uint64_t mantissa = 0;
+        if (abs_val < 1.0) {
+            exp = 0; // Subnormal number
+            mantissa = static_cast<uint64_t>(abs_val * (1ULL << 52));
+        }
+        else {
+            mantissa = static_cast<uint64_t>((abs_val - 1.0) * (1ULL << 52));
+        }
+
+        return sign | (static_cast<uint64_t>(exp) << 52) | mantissa;
+    };
+    static constexpr uint16_t calc_impl_hash_2(double ratio) {
+        if ((ratio == 0.0) || (ratio == 1.0)) {
+            return 0;
+        }
+        return static_cast<uint16_t>(__builtin_bit_cast(uint64_t, ratio) % std::numeric_limits<uint16_t>::max());
+    };
 
     /* 
     Atomic floating-point value that keeps track of its own units. 
@@ -106,8 +223,8 @@ namespace GL {
                 ratio{ 1 }; // si unit ratio. 1 == si unit. negative or 0 is impossible. 
             double
                 translation{ 0 }; // added BEFORE ratio
-            uint32_t
-                hash{ std::numeric_limits< uint32_t>::max() };
+            uint16_t
+                hash{ std::numeric_limits< uint16_t>::max() };
             package
                 default_bits{ package::bitset2{ 0, 0.0f } };
         };
@@ -126,20 +243,36 @@ namespace GL {
                 CELSIUS{ 0 }; // si unit for temperature
             double
                 RADIANS{ 0 }; // si unit for angle
-            uint32_t
-                hash{ std::numeric_limits< uint32_t>::max() };
+            uint16_t
+                hash{ std::numeric_limits< uint16_t>::max() };
+            //GL::epoch_map< impl_unit, uint16_t>
             concurrency::concurrent_unordered_map<uint16_t, impl_unit>
                 implimented_units;
             concurrency::concurrent_unordered_map<double, impl_unit*>
                 sorted_units;
-
             si_unit() = default;
             si_unit(si_unit const&) : si_unit() {};
             si_unit(si_unit &&) noexcept : si_unit() {};
             si_unit& operator=(si_unit const&) { return *this; };
             si_unit& operator=(si_unit&&) noexcept { return *this; };
             ~si_unit() = default;
-
+#if 1
+            static inline uint16_t calc_si_hash(double meters, double kilograms, double seconds, double amperes, double celsius, double radians) noexcept {
+                auto to_bits = [](double d) noexcept -> uint64_t {
+                    d += 0.0;
+                    uint64_t bits;
+                    std::memcpy(&bits, &d, sizeof(bits));
+                    return bits;
+                };
+                uint64_t h = (to_bits(meters) * 0xbf58476d1ce4e5b9ULL) ^
+                    (to_bits(kilograms) * 0x94d049bb133111ebULL) ^
+                    (to_bits(seconds) * 0xd6e8feb86659fd93ULL) ^
+                    (to_bits(amperes) * 0xa0761d6478bd642fULL) ^
+                    (to_bits(celsius) * 0xe7037ed1a0b428dbULL) ^
+                    (to_bits(radians) * 0x8ebc6af09c88c6e3ULL);
+                return static_cast<uint16_t>(h >> 48);
+            };
+#else
             static uint16_t calc_si_hash(double meters, double kilograms, double seconds, double amperes, double celsius, double radians) {
                 if ((meters == 0) && (kilograms == 0) && (seconds == 0) && (amperes == 0) && (celsius == 0) && (radians == 0)) {
                     return 0;
@@ -155,22 +288,23 @@ namespace GL {
                     return static_cast<uint16_t>(out % std::numeric_limits<uint16_t>::max());
                 }
             };
+#endif
             static uint16_t calc_impl_hash(double ratio) {
-                if ((ratio == 0) || (ratio == 1)) {
+                /*if ((ratio == 0) || (ratio == 1)) {
                     return 0;
                 }
-                else {
+                else {                    
                     return static_cast<uint16_t>((*(uint64_t*)(void*)(&ratio)) % std::numeric_limits<uint16_t>::max());
-                }
+                }*/
+                return calc_impl_hash_2(ratio);
             };
             impl_unit* try_get_impl_unit(double ratio) {
-                uint16_t impl_hash = (((hash == 0) || (ratio == 0)) ? 0 : si_unit::calc_impl_hash(ratio));
-                if (auto F = implimented_units.find(impl_hash); F != implimented_units.end()) {
-                    return &F->second;
-                }
-                else {
-                    return nullptr;
-                }
+                uint16_t impl_hash = (hash == 0) ? 0 : si_unit::calc_impl_hash(ratio);
+                if (auto F = implimented_units.find(impl_hash); F != implimented_units.end())                
+                // if (auto* F = implimented_units.try_at(impl_hash); F != nullptr) 
+                    return &F->second;               
+                else 
+                    return nullptr;                
             };
             impl_unit* try_get_nearest_impl_unit(double ratio) {
                 const auto [equalOrGreater, Greater] = sorted_units.equal_range(ratio);
@@ -181,16 +315,15 @@ namespace GL {
                 return nullptr;
             };
             impl_unit& get_impl_unit(double ratio, GL::string const& name, GL::string const& abbreviation) {
-                uint16_t impl_hash = (((hash == 0) || (ratio == 0)) ? 0 : si_unit::calc_impl_hash(ratio));
-                auto& out = implimented_units.operator[](impl_hash);
-                if (out.hash == std::numeric_limits< uint32_t>::max()) {
+                uint16_t impl_hash = (((hash == 0) || (ratio == 0.0)) ? 0 : si_unit::calc_impl_hash(ratio));
+                impl_unit& out = implimented_units.operator[](impl_hash);
+                if (std::memcmp(&out.hash, &impl_hash, sizeof(uint16_t)) != 0) {
                     package default_bits;
                     default_bits.m_n64 = 0;
                     default_bits.m_bits.si_unit = hash;
                     default_bits.m_bits.impl_unit = impl_hash;
                     default_bits.m_bits.val = 0;
-
-                    if (InterlockedCompareExchangeNoFence(reinterpret_cast<volatile uint32_t*>(&out.hash), impl_hash, std::numeric_limits< uint32_t>::max()) == std::numeric_limits< uint32_t>::max()) {
+                    if (GL::interlocked::compare_exchange(out.hash, std::numeric_limits< uint16_t>::max(), impl_hash)) {
                         out.ratio = ratio;
                         out.translation = 0;
                         out.name = name;
@@ -203,15 +336,14 @@ namespace GL {
             };
             impl_unit& get_impl_unit(double ratio, double translation, GL::string const& name, GL::string const& abbreviation) {
                 uint16_t impl_hash = (((hash == 0) || ((ratio + translation) == 0)) ? 0 : si_unit::calc_impl_hash(ratio + translation));
-                auto& out = implimented_units.operator[](impl_hash);
-                if (out.hash == std::numeric_limits< uint32_t>::max()) {
+                impl_unit& out = implimented_units.operator[](impl_hash);
+                if (std::memcmp(&out.hash, &impl_hash, sizeof(uint16_t)) != 0) {
                     package default_bits;
                     default_bits.m_n64 = 0;
                     default_bits.m_bits.si_unit = hash;
                     default_bits.m_bits.impl_unit = impl_hash;
                     default_bits.m_bits.val = 0;
-
-                    if (InterlockedCompareExchangeNoFence(reinterpret_cast<volatile uint32_t*>(&out.hash), impl_hash, std::numeric_limits< uint32_t>::max()) == std::numeric_limits< uint32_t>::max()) {
+                    if (GL::interlocked::compare_exchange(out.hash, std::numeric_limits< uint16_t>::max(), impl_hash)) {
                         out.ratio = ratio;
                         out.translation = translation;
                         out.name = name;
@@ -229,8 +361,8 @@ namespace GL {
         static si_unit& get_si_unit(double meters, double kilograms, double seconds, double amperes, double celsius, double radians) {
             uint16_t base_hash = si_unit::calc_si_hash(meters, kilograms, seconds, amperes, celsius, radians);
             si_unit& out = get_si_unit(base_hash);
-            if (out.hash == std::numeric_limits< uint32_t>::max()) {
-                if (InterlockedCompareExchangeNoFence(reinterpret_cast<volatile uint32_t*>(&out.hash), base_hash, std::numeric_limits< uint32_t>::max()) == std::numeric_limits< uint32_t>::max()) {
+            if (std::memcmp(&out.hash, &base_hash, sizeof(uint16_t)) != 0) {
+                if (GL::interlocked::compare_exchange(out.hash, std::numeric_limits< uint16_t>::max(), base_hash)) {
                     out.METERS = meters;
                     out.KILOGRAMS = kilograms;
                     out.SECONDS = seconds;
@@ -505,6 +637,21 @@ namespace GL {
             }
         };
         template <bool multiplication = true> static package compound_units(package lhs, package rhs) {
+            static thread_local fixed_map< uint32_t, impl_unit*, 8> impl_unit_type_cache(+[](uint32_t const& hash) __declspec(noinline) -> impl_unit* {
+                return &get_si_unit(reinterpret_cast<const uint16_t*>(&hash)[0]).implimented_units[reinterpret_cast<const uint16_t*>(&hash)[1]];
+            });
+            struct impl_search_cache_wrap {
+                uint16_t si_unit_hash;
+                double desired_ratio;
+                double if_fail_search_ratio;
+            };
+            static thread_local fixed_map< impl_search_cache_wrap, impl_unit*, 8> impl_search_cache(+[](impl_search_cache_wrap const& hash) __declspec(noinline) -> impl_unit* {
+                auto& new_si_units = get_si_unit(hash.si_unit_hash);
+                impl_unit* _impl_unit = new_si_units.try_get_impl_unit(hash.desired_ratio);
+                if (!_impl_unit) _impl_unit = _impl_unit = new_si_units.try_get_nearest_impl_unit(hash.if_fail_search_ratio);
+                return _impl_unit;
+            });
+
             bool rhs_is_scalar = is_scalar(rhs);
 
             // early-exit if the RHS is a scalar, which will not change the units of the LHS
@@ -520,25 +667,30 @@ namespace GL {
             }
 
             // RHS is not a scalar, so the result could become one.
-            auto& lhs_si_units = get_si_unit(lhs.m_bits.si_unit);
-            auto& rhs_si_units = get_si_unit(rhs.m_bits.si_unit);
             if constexpr (multiplication) {
-                auto& new_si_units = get_si_unit(
-                    lhs_si_units.METERS + rhs_si_units.METERS
-                    , lhs_si_units.KILOGRAMS + rhs_si_units.KILOGRAMS
-                    , lhs_si_units.SECONDS + rhs_si_units.SECONDS
-                    , lhs_si_units.AMPERES + rhs_si_units.AMPERES
-                    , lhs_si_units.CELSIUS + rhs_si_units.CELSIUS
-                    , lhs_si_units.RADIANS + rhs_si_units.RADIANS
-                );
-                auto& lhs_impl = lhs_si_units.implimented_units.operator[](lhs.m_bits.impl_unit);
-                auto& rhs_impl = rhs_si_units.implimented_units.operator[](rhs.m_bits.impl_unit);
+                struct new_si_wrap {
+                    uint16_t lhs_unit_hash;
+                    uint16_t rhs_unit_hash;
+                };
+                static thread_local fixed_map< new_si_wrap, si_unit*, 8> new_si_cache(+[](new_si_wrap const& hash) __declspec(noinline) -> si_unit* {
+                    auto& lhs_si_units = get_si_unit(hash.lhs_unit_hash);
+                    auto& rhs_si_units = get_si_unit(hash.rhs_unit_hash);
+                    si_unit& new_si_units = get_si_unit(
+                        lhs_si_units.METERS + rhs_si_units.METERS
+                        , lhs_si_units.KILOGRAMS + rhs_si_units.KILOGRAMS
+                        , lhs_si_units.SECONDS + rhs_si_units.SECONDS
+                        , lhs_si_units.AMPERES + rhs_si_units.AMPERES
+                        , lhs_si_units.CELSIUS + rhs_si_units.CELSIUS
+                        , lhs_si_units.RADIANS + rhs_si_units.RADIANS
+                    );
+                    return &new_si_units;
+                });
+                si_unit& new_si_units = *new_si_cache[new_si_wrap{ lhs.m_bits.si_unit, rhs.m_bits.si_unit }];
+                auto& lhs_impl = *impl_unit_type_cache[lhs.m_bits2.unit_hash];
+                auto& rhs_impl = *impl_unit_type_cache[rhs.m_bits2.unit_hash];
                 double desired_ratio = (lhs_impl.translation + lhs_impl.ratio) * (rhs_impl.translation + rhs_impl.ratio);
-
-                auto* _impl_unit = new_si_units.try_get_impl_unit(desired_ratio);
-                if (!_impl_unit) _impl_unit = _impl_unit = new_si_units.try_get_nearest_impl_unit(
-                    ((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) * ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio)
-                );
+                double if_fail_search_ratio = ((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) * ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio);
+                impl_unit*& _impl_unit = impl_search_cache[impl_search_cache_wrap{new_si_units.hash, desired_ratio, if_fail_search_ratio}];
                 if (_impl_unit) {
                     // found or found nearby
                     package out{ _impl_unit->default_bits };
@@ -549,32 +701,41 @@ namespace GL {
                     // create new?
                     GL::string abbrev =
                         get_default_abbreviation(new_si_units.METERS, new_si_units.KILOGRAMS, new_si_units.SECONDS, new_si_units.AMPERES, new_si_units.CELSIUS, new_si_units.RADIANS);
-                    auto& new_impl_unit =
+                    impl_unit& new_impl_unit =
                         new_si_units.get_impl_unit(1.0, "", abbrev);
                     package out =
                         new_impl_unit.default_bits;
                     out.m_bits.val =
                         static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) * ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio)) / new_impl_unit.ratio) - new_impl_unit.translation);
+                    _impl_unit = 
+                        &new_impl_unit;
                     return out;
                 }
             }
             else {
-                auto& new_si_units = get_si_unit(
-                    lhs_si_units.METERS - rhs_si_units.METERS
-                    , lhs_si_units.KILOGRAMS - rhs_si_units.KILOGRAMS
-                    , lhs_si_units.SECONDS - rhs_si_units.SECONDS
-                    , lhs_si_units.AMPERES - rhs_si_units.AMPERES
-                    , lhs_si_units.CELSIUS - rhs_si_units.CELSIUS
-                    , lhs_si_units.RADIANS - rhs_si_units.RADIANS
-                );
-                auto& lhs_impl = lhs_si_units.implimented_units.operator[](lhs.m_bits.impl_unit);
-                auto& rhs_impl = rhs_si_units.implimented_units.operator[](rhs.m_bits.impl_unit);
+                struct new_si_wrap {
+                    uint16_t lhs_unit_hash;
+                    uint16_t rhs_unit_hash;
+                };
+                static thread_local fixed_map< new_si_wrap, si_unit*, 8> new_si_cache(+[](new_si_wrap const& hash) -> si_unit* {
+                    auto& lhs_si_units = get_si_unit(hash.lhs_unit_hash);
+                    auto& rhs_si_units = get_si_unit(hash.rhs_unit_hash);
+                    auto& new_si_units = get_si_unit(
+                        lhs_si_units.METERS - rhs_si_units.METERS
+                        , lhs_si_units.KILOGRAMS - rhs_si_units.KILOGRAMS
+                        , lhs_si_units.SECONDS - rhs_si_units.SECONDS
+                        , lhs_si_units.AMPERES - rhs_si_units.AMPERES
+                        , lhs_si_units.CELSIUS - rhs_si_units.CELSIUS
+                        , lhs_si_units.RADIANS - rhs_si_units.RADIANS
+                    );
+                    return &new_si_units;
+                });
+                si_unit& new_si_units = *new_si_cache[new_si_wrap{ lhs.m_bits.si_unit, rhs.m_bits.si_unit }];
+                auto& lhs_impl = *impl_unit_type_cache[lhs.m_bits2.unit_hash];
+                auto& rhs_impl = *impl_unit_type_cache[rhs.m_bits2.unit_hash];
                 double desired_ratio = (lhs_impl.translation + lhs_impl.ratio) / (rhs_impl.translation + rhs_impl.ratio);
-                auto* _impl_unit = new_si_units.try_get_impl_unit(desired_ratio);
-
-                if (!_impl_unit) _impl_unit = _impl_unit = new_si_units.try_get_nearest_impl_unit(
-                    ((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) / ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio)
-                );
+                double if_fail_search_ratio = ((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) / ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio);
+                impl_unit*& _impl_unit = impl_search_cache[impl_search_cache_wrap{ new_si_units.hash, desired_ratio, if_fail_search_ratio }];
                 if (_impl_unit) {
                     // found or found nearby
                     package out{ _impl_unit->default_bits };
@@ -591,6 +752,8 @@ namespace GL {
                         new_impl_unit.default_bits;
                     out.m_bits.val = 
                         static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) / ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio)) / new_impl_unit.ratio) - new_impl_unit.translation);
+                    _impl_unit =
+                        &new_impl_unit;
                     return out;
                 }
             }
@@ -617,7 +780,6 @@ namespace GL {
                     , lhs_si_units.CELSIUS * rhs
                     , lhs_si_units.RADIANS * rhs
                 );
-
                 auto& lhs_impl = lhs_si_units.implimented_units.operator[](lhs.m_bits.impl_unit);
                 double desired_ratio = std::pow(lhs_impl.translation + lhs_impl.ratio, rhs);
                 if (auto* _impl_unit = new_si_units.try_get_nearest_impl_unit(desired_ratio)) {
@@ -641,30 +803,30 @@ namespace GL {
             }
         };
 
-        package load() const {
+        __forceinline package load() const {
             return packed;
         };
-        void store(package const& data) {
-            InterlockedExchangeNoFence(reinterpret_cast<volatile uint64_t*>(&packed.m_n64), data.m_n64);
+        __forceinline void store(package const& data) {
+            GL::interlocked::exchange(packed.m_n64, data.m_n64);
         };
-        void store(package&& data) {
-            InterlockedExchangeNoFence(reinterpret_cast<volatile uint64_t*>(&packed.m_n64), std::move(data.m_n64));
+        __forceinline void store(package&& data) {
+            GL::interlocked::exchange(packed.m_n64, std::move(data.m_n64));
         };
-        package exchange(package&& data) {
+        __forceinline package exchange(package const& data) {
             package out;
-            out.m_n64 = InterlockedExchangeNoFence(reinterpret_cast<volatile uint64_t*>(&packed.m_n64), std::move(data.m_n64));
+            out.m_n64 = GL::interlocked::exchange(packed.m_n64, data.m_n64);
             return out;
         };
-        package exchange(package const& data) {
+        __forceinline package exchange(package&& data) {
             package out;
-            out.m_n64 = InterlockedExchangeNoFence(reinterpret_cast<volatile uint64_t*>(&packed.m_n64), data.m_n64);
+            out.m_n64 = GL::interlocked::exchange(packed.m_n64, std::move(data.m_n64));
             return out;
         };
-        bool compare_exchange_p(package const& expected, package&& newValue) {
-            return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile uint64_t*>(&packed.m_n64), std::move(newValue.m_n64), expected.m_n64) == expected.m_n64;
+        __forceinline bool compare_exchange_p(package const& expected, package const& newValue) {
+            return GL::interlocked::compare_exchange(packed.m_n64, expected.m_n64, newValue.m_n64);
         };
-        bool compare_exchange_p(package const& expected, package const& newValue) {
-            return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile uint64_t*>(&packed.m_n64), newValue.m_n64, expected.m_n64) == expected.m_n64;
+        __forceinline bool compare_exchange_p(package const& expected, package&& newValue) {
+            return GL::interlocked::compare_exchange(packed.m_n64, expected.m_n64, std::move(newValue.m_n64));
         };
 
     protected:
@@ -695,15 +857,44 @@ namespace GL {
                 }
             });
         };
+        void ConstructorSetTo(value const& RHS) {
+            //if (this == &RHS) return;
+
+            auto rhs = RHS.load();
+            auto& lhs = this->packed;
+            //UpdatePackage([&](package lhs) -> package {
+                if (is_scalar(lhs) || identical_units(lhs, rhs)) {
+                    lhs.m_n64 = rhs.m_n64;
+                    // return rhs;
+                }
+                else if (is_scalar(rhs)) {
+                    lhs.m_bits.val = rhs.m_bits.val;
+                    // return lhs;
+                }
+                else if (same_si_units(lhs, rhs)) {
+                    auto& rhs_impl = impl(rhs);
+                    auto& lhs_impl = impl(lhs);
+                    lhs.m_bits.val = static_cast<float>((((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) / lhs_impl.ratio) - lhs_impl.translation);
+                    // return lhs;
+                }
+                else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
+                    auto& A1 = abbreviation(lhs);
+                    auto& A2 = abbreviation(rhs);
+                    throw std::runtime_error(GL::string("Assignment(=) failed due to incompatible non-scalar value: '" + A1 + "' and '" + A2 + "'").to_string());
+                }
+            //});
+        };
+
 
     public:      
         static 
-            const concurrency::concurrent_unordered_map<uint16_t, value::si_unit>& 
-            // const GL::epoch_map< value::si_unit, uint16_t>&
+            // const concurrency::concurrent_unordered_map<uint16_t, value::si_unit>& 
+            const GL::epoch_map< value::si_unit, uint16_t>&
             all_known_unit_types();
 
-        static
-            const concurrency::concurrent_unordered_map<GL::string, GL::any>&
+        static const 
+            // concurrency::concurrent_unordered_map<GL::string, GL::any>&
+            GL::epoch_map< GL::any, GL::string>&
             abbreviations_to_type();
 
         value() : value(package{ package::bitset2{ 0ull, 0.0f } }) {};       
@@ -721,10 +912,10 @@ namespace GL {
         };
         ~value() = default;
 
-        bool compare_exchange(value& expected, value&& newValue) {
+        __forceinline bool compare_exchange(value& expected, value&& newValue) {
             return compare_exchange_p(expected.packed, std::move(newValue.packed));
         };
-        bool compare_exchange(value& expected, value const& newValue) {
+        __forceinline bool compare_exchange(value& expected, value const& newValue) {
             return compare_exchange_p(expected.packed, newValue.packed);
         };
 
@@ -886,7 +1077,7 @@ namespace GL {
         };
         GL::string to_string() const {
             auto pkg = packed;
-            return NumStr(static_cast<double>(pkg.m_bits.val)) + " " + abbreviation(pkg);
+            return (NumStr(static_cast<double>(pkg.m_bits.val)) + " " + abbreviation(pkg)).remove_leading_and_trailing_whitespace();
         };
         friend std::ostream& operator<<(std::ostream& os, value const& obj) {
             os << obj.to_string();
@@ -1310,10 +1501,23 @@ namespace GL {
         static package unique_pkg(); \
 	public: \
 		constexpr static double conversion_ratio{ Ratio }; \
+        constexpr static std::string_view _abbrev{ #abbreviation }; \
+        constexpr static std::string_view _name{ #type }; \
         type() : value(unique_pkg()) {}; \
-        type(float rhs) : value(unique_pkg()) { packed.m_bits2.val = rhs; }; \
-        type(value const& rhs) : value(unique_pkg()) { this->TrySetTo(rhs); }; \
-        type(value&& rhs) : value(unique_pkg()) { this->TrySetTo(std::move(rhs)); }; \
+        template <typename T> type(T const& rhs) : value(unique_pkg()) { \
+            if constexpr (std::is_base_of_v<GL::value, T>) this->ConstructorSetTo(rhs); \
+            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
+            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(rhs); \
+            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
+            else packed.m_bits2.val = static_cast<float>(rhs); \
+        }; \
+        template <typename T> type(T&& rhs) : value(unique_pkg()) { \
+            if constexpr (std::is_base_of_v<GL::value, T>) this->ConstructorSetTo(std::move(rhs)); \
+            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+            else packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+        }; \
         ~type() = default; \
 	};
 
@@ -1323,10 +1527,23 @@ namespace GL {
         static package unique_pkg(); \
 	public: \
 		constexpr static double conversion_ratio{ type::conversion_ratio * ((double)std::prefix::num / (double)std::prefix::den) }; \
+        constexpr static std::string_view _abbrev{ #p_abbreviation #abbreviation }; \
+        constexpr static std::string_view _name{ #prefix #type }; \
         prefix ## type() : value(unique_pkg()) {}; \
-        prefix ## type(float rhs) : value(unique_pkg()) { packed.m_bits2.val = rhs; }; \
-        prefix ## type(value const& rhs) : value(unique_pkg()) { this->TrySetTo(rhs); }; \
-        prefix ## type(value&& rhs) : value(unique_pkg()) { this->TrySetTo(std::move(rhs)); }; \
+        template <typename T> prefix ## type(T const& rhs) : value(unique_pkg()) { \
+            if constexpr (std::is_base_of_v<GL::value, T>) this->ConstructorSetTo(rhs); \
+            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
+            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(rhs); \
+            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
+            else packed.m_bits2.val = static_cast<float>(rhs); \
+        }; \
+        template <typename T> prefix ## type(T&& rhs) : value(unique_pkg()) { \
+            if constexpr (std::is_base_of_v<GL::value, T>) this->ConstructorSetTo(std::move(rhs)); \
+            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+            else packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+        }; \
         ~prefix ## type() = default; \
 	};
 
@@ -1350,26 +1567,8 @@ namespace GL {
     DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMetricPrefixes() and DerivedUnitType() for all units. Change thosse macro definitions to change the implimentations. 
 
 #pragma region "Unusual units that are manually handled"
-    // kelvin shares the same scale as celsius, but is offset from the origin.
-    class kelvin final : public value {
-        static package unique_pkg();
-    public: 
-        kelvin() : value(unique_pkg()) {};
-        kelvin(float rhs) : value(unique_pkg()) { packed.m_bits2.val = rhs; };
-        kelvin(value const& rhs) : value(unique_pkg()) { this->TrySetTo(rhs); };
-        kelvin(value&& rhs) : value(unique_pkg()) { this->TrySetTo(std::move(rhs)); };
-        ~kelvin() = default;
-    };
-    // fahrenheit shares an unusual scale with celsius as well as an offset from the origin.
-    class fahrenheit final : public value {
-        static package unique_pkg();
-    public:
-        fahrenheit() : value(unique_pkg()) {};
-        fahrenheit(float rhs) : value(unique_pkg()) { packed.m_bits2.val = rhs; };
-        fahrenheit(value const& rhs) : value(unique_pkg()) { this->TrySetTo(rhs); };
-        fahrenheit(value&& rhs) : value(unique_pkg()) { this->TrySetTo(std::move(rhs)); };
-        ~fahrenheit() = default;
-    };
+    DerivedUnitType(kelvin, , degK, 1.0);
+    DerivedUnitType(fahrenheit, , degF, 1.0);
 #pragma endregion
 
 #undef DerivedUnitTypeWithMetricPrefixes

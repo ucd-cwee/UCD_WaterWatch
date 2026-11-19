@@ -1098,7 +1098,7 @@ namespace GL {
 
     };
 
-    // fast, thread-safe sorted map. Allows simultaneous reading / writing / erasure. Slower than concurrent_unordered_map when erasure is not necessary. 
+    // fast, thread-safe sorted map. Allows simultaneous reading / writing / erasure. Slower than concurrent unordered map when erasure is not necessary. 
     template<class KeyType, class ValueType> class atomic_map {
         friend class it_state;
     protected:
@@ -1408,7 +1408,7 @@ namespace GL {
 
     };
 
-    // fast, thread-safe sorted map, which sorts on key hash values rather than keys themselves. Allows simultaneous reading / writing / erasure. Slower than concurrent_unordered_map when erasure is not necessary. 
+    // fast, thread-safe sorted map, which sorts on key hash values rather than keys themselves. Allows simultaneous reading / writing / erasure. Slower than concurrent unordered map when erasure is not necessary. 
     template<class KeyType, class ValueType, typename HashType = std::hash<KeyType>> class atomic_hash_map {
         friend class it_state;
     protected:

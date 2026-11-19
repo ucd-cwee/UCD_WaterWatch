@@ -255,6 +255,7 @@ namespace GL {
 };
 
 #include "../GpuProgramming/matrix.h"
+static constexpr auto xyz = std::is_base_of_v<GL::value, GL::foot>;
 
 int main() {
     // pre-warm the thread
@@ -303,24 +304,36 @@ int main() {
             //}).wait();
         }
 #endif
-        auto LHS = GL::any::instance(GL::foot(10));
-        auto RHS = GL::any::instance(GL::acre(20));
-        if (GL::parallel::async(0, 1'000'000, [](GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
-            return LHS * RHS;
-        }, LHS, RHS).get() != GL::acre_foot(200)) throw std::runtime_error("MATH AINT MATHIN");
-        auto t0 = GL::clock::ns();
-        if (GL::parallel::async(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
-            switch (i % 3) {
-            case 0:
+        ::Sleep(1000);
+        std::cout << GL::foot(10) << std::endl;
+        std::cout << GL::acre(10.05f) << std::endl;
+        std::cout << GL::acre(10.0) * GL::foot(10.0f) << std::endl;
+
+        try{
+            auto LHS = GL::any::instance(GL::foot(10));
+            auto RHS = GL::any::instance(GL::acre(20));
+            if (GL::parallel::async(0, 1'000'000, [](GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
                 return LHS * RHS;
-            case 1:
-                return GL::meter(LHS) * RHS;
-            case 2:
-                return GL::meter(LHS) * GL::square_foot(RHS);
-            }            
-        }, LHS, RHS).get() != GL::acre_foot(200)) throw std::runtime_error("MATH AINT MATHIN");
-        auto t1 = GL::clock::ns();
-        std::cout << GL::second(GL::nanosecond(t1) - GL::nanosecond(t0)) << std::endl;
+            }, LHS, RHS).get() != GL::acre_foot(200)) throw std::runtime_error("MATH AINT MATHIN");
+            auto t0 = GL::clock::ns();
+            if (GL::parallel::async(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+                switch (i % 3) {
+                case 0:
+                    return LHS * RHS;
+                case 1:
+                    return GL::meter(LHS) * RHS;
+                case 2:
+                    return GL::meter(LHS) * GL::square_foot(RHS);
+                default:
+                    return 0;
+                }
+            }, LHS, RHS).get() != GL::acre_foot(200)) throw std::runtime_error("MATH AINT MATHIN");
+            auto t1 = GL::clock::ns();
+            std::cout << GL::second(GL::nanosecond(t1) - GL::nanosecond(t0)) << std::endl;
+        }
+        catch (std::exception& e) {
+            std::cout << e.what() << std::endl;
+        }
         return 0;
 
         if (1) {
@@ -502,7 +515,7 @@ int main() {
                 print_screen_task.wait();
 
                 // std::cout << sw.cast<GL::stopwatch>().t0 << " @ " << __LINE__ << ": " << sw.cast<GL::stopwatch>().t1 << "\n";
-                size_t i = GL::util::rand(1'000, 9'998);
+                size_t i = static_cast<size_t>(GL::util::rand(1'000, 9'998));
                 print_screen_task.then(0, i, [](long long i) {
                     /* do nothing */
                 }).then(i, i+1, [](long long i, GL::stopwatch& sw, std::deque<float>& framerates, int& frame) {

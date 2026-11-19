@@ -40,7 +40,7 @@ namespace GL {
     using type_hash_t = unsigned long;
 
     namespace interlocked {
-        template <typename T> /*__forceinline*/ bool compare_exchange(T& rhs, T compare, T exchange) {
+        template <typename T> __forceinline bool compare_exchange(T& rhs, T compare, T exchange) {
             if constexpr (std::is_pointer_v<T>) {
                 return InterlockedCompareExchangePointerNoFence(reinterpret_cast<volatile PVOID*>(&rhs), exchange, compare) == compare;
             }
@@ -56,11 +56,14 @@ namespace GL {
             else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
                 return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile long*>(&rhs), exchange, compare) == compare;
             }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                return InterlockedCompareExchangeNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&exchange), *reinterpret_cast<short*>(&compare)) == *reinterpret_cast<short*>(&compare);
+            }
             else {
                 return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile T*>(&rhs), exchange, compare) == compare;
             }
         };
-        template <typename T> /*__forceinline*/ T exchange(T& rhs, T exchange) {
+        template <typename T> __forceinline T exchange(T& rhs, T exchange) {
             if constexpr (std::is_pointer_v<T>) {
                 return reinterpret_cast<T>(InterlockedExchangePointerNoFence(reinterpret_cast<volatile PVOID*>(&rhs), exchange));
             }
@@ -76,11 +79,15 @@ namespace GL {
             else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
                 return InterlockedExchangeNoFence(reinterpret_cast<volatile long*>(&rhs), exchange);
             }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                short out{ InterlockedExchangeNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&exchange)) };
+                return *reinterpret_cast<T*>(&out);
+            }
             else {
                 return InterlockedExchangeNoFence(reinterpret_cast<volatile T*>(&rhs), exchange);
             }
         };
-        template <typename T> /*__forceinline*/ T increment(T& rhs) {
+        template <typename T> __forceinline T increment(T& rhs) {
             if constexpr (std::is_same_v<size_t, T>) {
                 return InterlockedIncrementNoFence(reinterpret_cast<volatile size_t*>(&rhs));
             }
@@ -93,11 +100,14 @@ namespace GL {
             else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
                 return InterlockedIncrementNoFence(reinterpret_cast<volatile long*>(&rhs));
             }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                return InterlockedIncrementNoFence16(reinterpret_cast<volatile short*>(&rhs));
+            }
             else {
                 return InterlockedIncrementNoFence(reinterpret_cast<volatile T*>(&rhs));
             }
         };
-        template <typename T> /*__forceinline*/ T decrement(T& rhs) {
+        template <typename T> __forceinline T decrement(T& rhs) {
             if constexpr (std::is_same_v<size_t, T>) {
                 return InterlockedDecrementNoFence(reinterpret_cast<volatile size_t*>(&rhs));
             }
@@ -110,11 +120,14 @@ namespace GL {
             else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
                 return InterlockedDecrementNoFence(reinterpret_cast<volatile long*>(&rhs));
             }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                return InterlockedDecrementNoFence16(reinterpret_cast<volatile short*>(&rhs));
+            }
             else {
                 return InterlockedDecrementNoFence(reinterpret_cast<volatile T*>(&rhs));
             }
         };
-        template <typename T> /*__forceinline*/ T add(T& rhs, T add) {
+        template <typename T> __forceinline T add(T& rhs, T add) {
             if constexpr (std::is_same_v<size_t, T>) {
                 return InterlockedAddNoFence(reinterpret_cast<volatile size_t*>(&rhs), add);
             }
@@ -126,6 +139,9 @@ namespace GL {
             }
             else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
                 return InterlockedAddNoFence(reinterpret_cast<volatile long*>(&rhs), add);
+            }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                return InterlockedAddNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&add));
             }
             else {
                 return InterlockedAddNoFence(reinterpret_cast<volatile T*>(&rhs), add);

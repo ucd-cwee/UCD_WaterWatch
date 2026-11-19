@@ -202,16 +202,21 @@ namespace GL {
         if (ptr) ::_aligned_free(ptr);
     };
 
-    namespace util {
-        static GL::ticket_dispensor<false> parent_ticket_dispensor;
+    namespace util {        
         class ticket_return {
         private:
+            static GL::ticket_dispensor<false>& parent_ticket_dispensor() {
+                static GL::ticket_dispensor<false> out;
+                return out;
+            };
         public:
             const size_t ticket;
         public:
-            ticket_return() : ticket{ parent_ticket_dispensor.get_ticket() }  {}
+            ticket_return() : ticket{ 0 } {
+                const_cast<size_t&>(ticket) = parent_ticket_dispensor().get_ticket();
+            };
             ~ticket_return() {
-                parent_ticket_dispensor.return_ticket(ticket);
+                parent_ticket_dispensor().return_ticket(ticket);
             };
         };
 

@@ -3319,6 +3319,12 @@ namespace GL {
 			auto* node_ptr = tree.Add(std::move(value), time);
 			return WrappedReference(node_ptr->key, *node_ptr->object(), this);
 		};
+		WrappedReference
+			insert(std::pair<keyType,objType>&& value) {
+			auto g = ProtectCurrentEpoch();
+			auto* node_ptr = tree.Add(std::move(value.second), std::move(value.first));
+			return WrappedReference(node_ptr->key, *node_ptr->object(), this);
+		};
 		void
 			insert_fast(const keyType& time, objType&& value) {
 			(void)tree.Add(std::move(value), time);
