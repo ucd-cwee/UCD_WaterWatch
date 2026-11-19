@@ -255,7 +255,6 @@ namespace GL {
 };
 
 #include "../GpuProgramming/matrix.h"
-static constexpr auto xyz = std::is_base_of_v<GL::value, GL::foot>;
 
 int main() {
     // pre-warm the thread
@@ -308,6 +307,9 @@ int main() {
         std::cout << GL::foot(10) << std::endl;
         std::cout << GL::acre(10.05f) << std::endl;
         std::cout << GL::acre(10.0) * GL::foot(10.0f) << std::endl;
+        std::cout << GL::fahrenheit(GL::celsius(100ull)) << std::endl;
+        GL::fahrenheit xyz;
+        xyz = GL::celsius(100ull);
 
         try{
             auto LHS = GL::any::instance(GL::foot(10));

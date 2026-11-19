@@ -35,40 +35,32 @@ namespace GL {
 	};
 
 #ifdef DECL_UNIT_LITERALS
-#define DerivedUnitType(type, category, abbreviation, Ratio) \
-    static const auto* type ## _pkg{ &GL::value::get_si_unit(value::Categories::##category##::unitType_m[0], value::Categories::##category##::unitType_m[1], value::Categories::##category##::unitType_m[2], value::Categories::##category##::unitType_m[3], value::Categories::##category##::unitType_m[4], value::Categories::##category##::unitType_m[5]).get_impl_unit(Ratio, #type, #abbreviation) }; \
+#define DerivedUnitType(type, category, abbreviation, Ratio, Translation) \
+    static const auto* type ## _pkg{ &GL::value::get_si_unit(value::Categories::##category##::unitType_m[0], value::Categories::##category##::unitType_m[1], value::Categories::##category##::unitType_m[2], value::Categories::##category##::unitType_m[3], value::Categories::##category##::unitType_m[4], value::Categories::##category##::unitType_m[5]).get_impl_unit(Ratio, Translation, #type, #abbreviation) }; \
     static bool type ## _added_to_base { GL::type_of< type >().add_base(GL::type_of<GL::value>()) && GL::type_of< type >().try_update_name( #type ) && abbreviation_to_type_map.insert({#abbreviation, GL::any::instance(GL:: type()) }).second }; \
     value::package type ## ::unique_pkg() { return type ## _pkg->default_bits; };
 
-#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, prefix, prefix_abbrev) \
-    DerivedUnitType(prefix ## type, category, prefix_abbrev ## abbreviation, ratio * CalculateMetricPrefixV(prefix))
+#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, prefix, prefix_abbrev) \
+    DerivedUnitType(prefix ## type, category, prefix_abbrev ## abbreviation, ratio * CalculateMetricPrefixV(prefix), Translation)
 
-#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio) \
-	DerivedUnitType(type, category, abbreviation, ratio); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, femto, f); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, pico, p); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, nano, n); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, micro, u); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, milli, m); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, centi, c); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, deci, d); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, deca, da); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, hecto, h); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, kilo, k); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, mega, M); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, giga, G); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, tera, T); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, peta, P)
+#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio, Translation) \
+	DerivedUnitType(type, category, abbreviation, ratio, Translation); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, femto, f); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, pico, p); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, nano, n); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, micro, u); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, milli, m); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, centi, c); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, deci, d); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, deca, da); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, hecto, h); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, kilo, k); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, mega, M); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, giga, G); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, tera, T); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, peta, P)
 
 	DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMetricPrefixes() and DerivedUnitType() for all units. Change thosse macro definitions to change the implimentations. 
-
-    static const auto* kelvin_pkg{ &GL::value::get_si_unit(value::Categories::temperature::unitType_m[0], value::Categories::temperature::unitType_m[1], value::Categories::temperature::unitType_m[2], value::Categories::temperature::unitType_m[3], value::Categories::temperature::unitType_m[4], value::Categories::temperature::unitType_m[5]).get_impl_unit(1.0, -273.15, "kelvin", "degK") };
-    static bool kelvin_added_to_base { GL::type_of< kelvin >().add_base(GL::type_of<GL::value>()) && GL::type_of< kelvin >().try_update_name("kelvin") };
-	value::package kelvin::unique_pkg() { return kelvin_pkg->default_bits; };
-
-	static const auto* fahrenheit_pkg{ &GL::value::get_si_unit(value::Categories::temperature::unitType_m[0], value::Categories::temperature::unitType_m[1], value::Categories::temperature::unitType_m[2], value::Categories::temperature::unitType_m[3], value::Categories::temperature::unitType_m[4], value::Categories::temperature::unitType_m[5]).get_impl_unit(5.0 / 9.0, -32.0, "fahrenheit", "degF") };
-	static bool fahrenheit_added_to_base{ GL::type_of< fahrenheit >().add_base(GL::type_of<GL::value>()) && GL::type_of< fahrenheit >().try_update_name("fahrenheit") };
-	value::package fahrenheit::unique_pkg() { return fahrenheit_pkg->default_bits; };
 
 #undef DerivedUnitTypeWithMetricPrefixes
 #undef DerivedUnitTypeWithMetricPrefix

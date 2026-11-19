@@ -48,16 +48,10 @@ namespace GL {
         fixed_map& operator=(fixed_map&&) noexcept = delete;
         ~fixed_map() = default;
 
-        __declspec(noinline) short find(Key const& key) {
-            for (short i = current_length - 1; i >= 0; --i) {
+        __forceinline short find(Key const& key) {
+            for (short i = current_length - 1; i >= 0; --i) 
                 if (are_equal(keys[i], key))
                     return i;
-
-
-                //if (std::memcmp(&keys[i], &key, sizeof(Key)) == 0)
-                    // if (keys[i] == key)
-                    //return i;
-            }
             return -1;
         };
         __declspec(noinline) Value& insert(Key const& key, Value&& value) {
@@ -461,6 +455,57 @@ namespace GL {
         static GL::string const& abbreviation(package const& pkg) {
             return get_si_unit(pkg.m_bits.si_unit).implimented_units.operator[](pkg.m_bits.impl_unit).abbreviation;
         };
+    public:
+        // return true if the type is a scalar.
+        template <typename T> static constexpr bool is_scalar_constexpr() {
+            using cat = typename T::_category;
+            return ((cat::unitType_m[0] + cat::unitType_m[1] + cat::unitType_m[2] + cat::unitType_m[3] + cat::unitType_m[4] + cat::unitType_m[5]) == 0.0);
+        };
+        template <typename LHS, typename RHS> static constexpr bool same_si_units_constexpr() {
+            using cat1 = typename LHS::_category;
+            using cat2 = typename RHS::_category;
+
+            if constexpr (cat1::unitType_m[0] != cat2::unitType_m[0]) return false;
+            if constexpr (cat1::unitType_m[1] != cat2::unitType_m[1]) return false;
+            if constexpr (cat1::unitType_m[2] != cat2::unitType_m[2]) return false;
+            if constexpr (cat1::unitType_m[3] != cat2::unitType_m[3]) return false;
+            if constexpr (cat1::unitType_m[4] != cat2::unitType_m[4]) return false;
+            if constexpr (cat1::unitType_m[5] != cat2::unitType_m[5]) return false;
+            return true;
+        };
+        template <typename LHS, typename RHS> static constexpr bool identical_units_constexpr() {
+            return std::is_same_v<LHS, RHS>;
+        };
+        template <typename LHS, typename RHS> static constexpr bool normal_arithmetic_okay_constexpr() {
+            if constexpr (is_scalar_constexpr<LHS>() || is_scalar_constexpr<RHS>()) return true;
+            if constexpr (same_si_units_constexpr<LHS, RHS>()) return true;
+            return false;
+        };
+        template <typename LHS, typename RHS> static constexpr bool unary_arithmetic_okay_constexpr() {
+            if constexpr (is_scalar_constexpr<RHS>()) return true;
+            if constexpr (same_si_units_constexpr<LHS, RHS>()) return true;
+            return false;
+        };
+        template <typename LHS, typename RHS> static constexpr bool confirm_normal_arithmetic_constexpr() {
+            if constexpr (!normal_arithmetic_okay_constexpr<LHS, RHS>()) {
+                static_assert(false, "Normal arithmetic failed due to incompatible non-scalar values");
+            }
+            return true;
+        };
+        template <typename LHS, typename RHS> static constexpr bool confirm_unary_arithmetic_constexpr() {
+            if constexpr (!unary_arithmetic_okay_constexpr<LHS, RHS>()) {
+                static_assert(false, "Unary (in-place or self-modifying) arithmetic failed due to incompatible non-scalar value");
+            }
+            return true;
+        };
+        template <typename LHS> static constexpr bool confirm_is_scalar_constexpr() {
+            if constexpr (!is_scalar_constexpr<LHS>()) {
+                static_assert(false, "Type must be scalar");
+            }
+            return true;
+        };
+
+    protected:
         // return true if the type is a scalar.
         static bool is_scalar(package const& pkg) {
             return pkg.m_bits.si_unit == 0;
@@ -644,6 +689,9 @@ namespace GL {
                 uint16_t si_unit_hash;
                 double desired_ratio;
                 double if_fail_search_ratio;
+                __forceinline bool operator==(impl_search_cache_wrap const& rhs) const {
+                    return (si_unit_hash == rhs.si_unit_hash) && (desired_ratio == rhs.desired_ratio) && (if_fail_search_ratio == rhs.if_fail_search_ratio);
+                };
             };
             static thread_local fixed_map< impl_search_cache_wrap, impl_unit*, 8> impl_search_cache(+[](impl_search_cache_wrap const& hash) __declspec(noinline) -> impl_unit* {
                 auto& new_si_units = get_si_unit(hash.si_unit_hash);
@@ -667,11 +715,14 @@ namespace GL {
             }
 
             // RHS is not a scalar, so the result could become one.
-            if constexpr (multiplication) {
-                struct new_si_wrap {
-                    uint16_t lhs_unit_hash;
-                    uint16_t rhs_unit_hash;
+            struct new_si_wrap {
+                uint16_t lhs_unit_hash;
+                uint16_t rhs_unit_hash;
+                __forceinline bool operator==(new_si_wrap const& rhs) const {
+                    return (lhs_unit_hash == rhs.lhs_unit_hash) && (rhs_unit_hash == rhs.rhs_unit_hash);
                 };
+            };
+            if constexpr (multiplication) {
                 static thread_local fixed_map< new_si_wrap, si_unit*, 8> new_si_cache(+[](new_si_wrap const& hash) __declspec(noinline) -> si_unit* {
                     auto& lhs_si_units = get_si_unit(hash.lhs_unit_hash);
                     auto& rhs_si_units = get_si_unit(hash.rhs_unit_hash);
@@ -713,10 +764,6 @@ namespace GL {
                 }
             }
             else {
-                struct new_si_wrap {
-                    uint16_t lhs_unit_hash;
-                    uint16_t rhs_unit_hash;
-                };
                 static thread_local fixed_map< new_si_wrap, si_unit*, 8> new_si_cache(+[](new_si_wrap const& hash) -> si_unit* {
                     auto& lhs_si_units = get_si_unit(hash.lhs_unit_hash);
                     auto& rhs_si_units = get_si_unit(hash.rhs_unit_hash);
@@ -857,34 +904,97 @@ namespace GL {
                 }
             });
         };
-        void ConstructorSetTo(value const& RHS) {
-            //if (this == &RHS) return;
-
+    public:
+        template <typename To, typename From> static void TrySetTo(To& LHS, From const& RHS) {
+            if (&LHS == &RHS) return;
             auto rhs = RHS.load();
-            auto& lhs = this->packed;
-            //UpdatePackage([&](package lhs) -> package {
+            if constexpr (std::is_same_v<GL::value, From> || std::is_same_v<GL::value, To>) {                
+                LHS.UpdatePackage([&](package lhs) -> package {
+                    if (is_scalar(lhs) || identical_units(lhs, rhs)) {
+                        return rhs;
+                    }
+                    else if (is_scalar(rhs)) {
+                        lhs.m_bits.val = rhs.m_bits.val;
+                        return lhs;
+                    }
+                    else if (same_si_units(lhs, rhs)) {
+                        auto& rhs_impl = impl(rhs);
+                        auto& lhs_impl = impl(lhs);
+                        lhs.m_bits.val = static_cast<float>((((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) / lhs_impl.ratio) - lhs_impl.translation);
+                        return lhs;
+                    }
+                    else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
+                        auto& A1 = abbreviation(lhs);
+                        auto& A2 = abbreviation(rhs);
+                        throw std::runtime_error(GL::string("Assignment(=) failed due to incompatible non-scalar value: '" + A1 + "' and '" + A2 + "'").to_string());
+                    }
+                });
+            }
+            else {
+                // precompiled derived types, e.g. foot, meter, etc.
+                LHS.UpdatePackage([&](package lhs) -> package {
+                    if constexpr (is_scalar_constexpr<To>() || identical_units_constexpr<To,From>()) {
+                        return rhs;
+                    }
+                    else if constexpr (is_scalar_constexpr<From>()) {
+                        lhs.m_bits.val = rhs.m_bits.val;
+                        return lhs;
+                    }
+                    else if constexpr (same_si_units_constexpr<To, From>()) {
+                        static constexpr float mult_factor = (float)(From::conversion_ratio / To::conversion_ratio);
+                        static constexpr float add_factor = (float)(((From::conversion_ratio / To::conversion_ratio) * From::conversion_translation) - To::conversion_translation);
+                        lhs.m_bits.val = rhs.m_bits.val * mult_factor + add_factor;
+                        return lhs;
+                    }
+                    else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
+                        static_assert(false, "Assignment(=) failed due to incompatible non-scalar value");
+                    }
+                });
+            }
+        };
+        template <typename To, typename From> static void ConstructorSetTo(To& LHS, From const& RHS) {
+            if constexpr (std::is_same_v<GL::value, From>) {
+                auto rhs = RHS.load();
+                auto& lhs = LHS.packed;
                 if (is_scalar(lhs) || identical_units(lhs, rhs)) {
                     lhs.m_n64 = rhs.m_n64;
-                    // return rhs;
                 }
                 else if (is_scalar(rhs)) {
                     lhs.m_bits.val = rhs.m_bits.val;
-                    // return lhs;
                 }
                 else if (same_si_units(lhs, rhs)) {
                     auto& rhs_impl = impl(rhs);
                     auto& lhs_impl = impl(lhs);
                     lhs.m_bits.val = static_cast<float>((((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) / lhs_impl.ratio) - lhs_impl.translation);
-                    // return lhs;
                 }
                 else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
                     auto& A1 = abbreviation(lhs);
                     auto& A2 = abbreviation(rhs);
-                    throw std::runtime_error(GL::string("Assignment(=) failed due to incompatible non-scalar value: '" + A1 + "' and '" + A2 + "'").to_string());
+                    auto err_str = GL::string("Construction(...) failed due to incompatible non-scalar value: '" + A1 + "' and '" + A2 + "'").to_string();
+                    throw std::runtime_error(err_str);
                 }
-            //});
-        };
+            }
+            else {
+                // precompiled derived types, e.g. foot, meter, etc.
+                auto rhs = RHS.load();
+                auto& lhs = LHS.packed;
 
+                if constexpr (is_scalar_constexpr<To>() || identical_units_constexpr<To, From>()) {
+                    lhs.m_n64 = rhs.m_n64;
+                }
+                else if constexpr (is_scalar_constexpr<From>()) {
+                    lhs.m_bits.val = rhs.m_bits.val;
+                }
+                else if constexpr (same_si_units_constexpr<To, From>()) {
+                    static constexpr float mult_factor = (float)(From::conversion_ratio / To::conversion_ratio);
+                    static constexpr float add_factor = (float)(((From::conversion_ratio / To::conversion_ratio) * From::conversion_translation) - To::conversion_translation);
+                    lhs.m_bits.val = rhs.m_bits.val * mult_factor + add_factor;
+                }
+                else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
+                    static_assert(false, "Construction(...) failed due to incompatible non-scalar value");
+                }
+            }
+        };
 
     public:      
         static 
@@ -903,11 +1013,11 @@ namespace GL {
         value(value const& rhs) : packed(rhs.packed) {};
         value(value && rhs) noexcept : packed(rhs.packed) {};
         value& operator=(value const& RHS){
-            TrySetTo(RHS);
+            TrySetTo(*this, RHS);
             return *this;
         };
         value& operator=(value&& RHS) noexcept {
-            TrySetTo(std::forward<value>(RHS));
+            TrySetTo(*this, std::forward<value>(RHS));
             return *this;
         };
         ~value() = default;
@@ -1337,255 +1447,256 @@ namespace GL {
 
 #define CalculateMetricPrefixV(metric) ((long double)std::metric::num / (long double)std::metric::den)
 #define DerivedUnitList \
-    DerivedUnitType(radian, angle, rad, 1.0); \
-    DerivedUnitTypeWithMetricPrefixes(meter, length, m, 1.0); \
-    DerivedUnitTypeWithMetricPrefixes(second, time, s, 1.0); \
-	DerivedUnitTypeWithMetricPrefixes(gram, mass, g, 1.0 / 1000.0); \
-	DerivedUnitTypeWithMetricPrefixes(ampere, current, A, 1.0); \
-	DerivedUnitType(celsius, temperature, degC, 1.0); \
-	DerivedUnitTypeWithMetricPrefixes(hertz, frequency, Hz, 1.0 / Conversion<second>(1.0)); \
-	DerivedUnitType(meters_per_second, velocity, mps, Conversion<meter>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(meters_per_second_squared, acceleration, mps_sq, Conversion<meter>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0))); \
-	DerivedUnitTypeWithMetricPrefixes(newton, force, N, Conversion<kilogram>(1.0)* Conversion<meters_per_second_squared>(1.0)); \
-	DerivedUnitTypeWithMetricPrefixes(pascals, pressure, Pa, 1.0); \
-	DerivedUnitType(coulomb, charge, C, 1.0); \
-	DerivedUnitTypeWithMetricPrefixes(watt, power, W, 1.0); \
-	DerivedUnitType(joule, energy, J, 1.0); \
-	DerivedUnitTypeWithMetricPrefixes(volt, voltage, V, 1.0); \
-	DerivedUnitTypeWithMetricPrefixes(ohm, impedance, Ohm, 1.0); \
-	DerivedUnitType(siemens, conductance, S, 1.0); \
-    DerivedUnitType(square_meter, area, sq_m, 1.0); \
-	DerivedUnitType(cubic_meter, volume, cu_m, 1.0); \
-	DerivedUnitType(gram_per_second, fillrate, gs, 1.0 / 1000.0); \
-	DerivedUnitType(cubic_meter_per_second, flowrate, cms, 1.0); \
-	DerivedUnitType(kilograms_per_cubic_meter, density, kg_per_cu_m, 1.0); \
-    DerivedUnitType(degree, angle, deg, Conversion<radian>(3.141592653589793238462643383279502884197169399375105820974944 / 180.0)); \
-    DerivedUnitType(foot, length, ft, Conversion<meter>(381.0 / 1250.0)); \
-	DerivedUnitType(inch, length, in, Conversion<foot>(1.0 / 12.0)); \
-	DerivedUnitType(furlong, length, fur, Conversion<foot>(660)); \
-	DerivedUnitType(mile, length, mi, Conversion<foot>(5280)); \
-	DerivedUnitType(nautical_mile, length, nmi, Conversion<meter>(1852.0)); \
-	DerivedUnitType(astronical_unit, length, au, Conversion<meter>(149597870700.0)); \
-	DerivedUnitType(yard, length, yd, Conversion<foot>(3.0)); \
-	DerivedUnitType(metric_ton, mass, t, Conversion<kilogram>(1000.0)); \
-	DerivedUnitType(pound, mass, lb, Conversion<kilogram>(45359237.0 / 100000000.0)); \
-	DerivedUnitType(long_ton, mass, ln_t, Conversion<pound>(2240.0)); \
-	DerivedUnitType(short_ton, mass, sh_t, Conversion<pound>(2000.0)); \
-	DerivedUnitType(stone, mass, st, Conversion<pound>(14.0)); \
-	DerivedUnitType(ounce, mass, oz, Conversion<pound>(1.0 / 16.0)); \
-	DerivedUnitType(carat, mass, ct, Conversion<milligram>(200.0)); \
-	DerivedUnitType(slug, mass, slug, Conversion<kilogram>(145939029.0 / 10000000.0)); \
-	DerivedUnitType(minute, time, min, Conversion<second>(60.0)); \
-	DerivedUnitType(hour, time, hr, Conversion<minute>(60.0)); \
-	DerivedUnitType(day, time, d, Conversion<hour>(24.0)); \
-	DerivedUnitType(week, time, wk, Conversion<day>(7.0)); \
-	DerivedUnitType(year, time, yr, Conversion<day>(365.2425)); /* includes additional day for every 4 years */ \
-	DerivedUnitType(month, time, mnth, Conversion<year>(1.0 / 12.0)); \
-	DerivedUnitType(julian_year, time, a_j, Conversion<second>(31557600.0)); \
-	DerivedUnitType(gregorian_year, time, a_g, Conversion<second>(31556952.0)); \
-	DerivedUnitType(feet_per_second, velocity, fps, Conversion<foot>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(feet_per_minute, velocity, fpm, Conversion<foot>(1.0) / Conversion<minute>(1.0)); \
-    DerivedUnitType(inches_per_day, velocity, ipd, Conversion<inch>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(feet_per_hour, velocity, fph, Conversion<foot>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(miles_per_hour, velocity, mph, Conversion<mile>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(kilometers_per_hour, velocity, kph, Conversion<kilometer>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(knot, velocity, kts, Conversion<nautical_mile>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(feet_per_second_squared, acceleration, fps_sq, Conversion<foot>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0))); \
-	DerivedUnitType(standard_gravity, acceleration, SG, Conversion<meters_per_second_squared>(980665.0 / 100000.0)); \
-	DerivedUnitType(pound_f, force, lbf, Conversion<slug>(1.0)* Conversion<feet_per_second_squared>(1.0)); \
-	DerivedUnitType(dyne, force, dyn, Conversion<newton>(1.0 / 100000.0)); \
-	DerivedUnitType(kilopond, force, kp, Conversion<standard_gravity>(1.0)* Conversion<kilogram>(1.0)); \
-	DerivedUnitType(poundal, force, pdl, Conversion<pound>(1.0)* Conversion<foot>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0))); \
-	DerivedUnitType(bar, pressure, bar, Conversion<kilopascals>(100.0)); \
-	DerivedUnitType(atmosphere, pressure, atm, Conversion<pascals>(101325.0)); \
-	DerivedUnitType(pounds_per_square_inch, pressure, psi, Conversion<pound_f>(1.0) / (Conversion<inch>(1.0) * Conversion<inch>(1.0))); \
-	DerivedUnitType(head, pressure, ft_water, Conversion<pound_f>(62.43) / (Conversion<foot>(1.0) * Conversion<foot>(1.0))); \
-	DerivedUnitType(torr, pressure, torr, Conversion<atmosphere>(1.0 / 760.0)); \
-	DerivedUnitTypeWithMetricPrefixes(ampere_hour, charge, Ah, Conversion< ampere>(1.0)* Conversion<hour>(1.0)); \
-	DerivedUnitType(horsepower, power, hp, Conversion<watt>(7457.0 / 10.0)); \
-	DerivedUnitType(calorie, energy, cal, Conversion<joule>(4184.0 / 1000.0)); \
-	DerivedUnitType(watt_minute, energy, Wm, Conversion<watt>(1.0)* Conversion<minute>(1.0)); \
-	DerivedUnitTypeWithMetricPrefixes(watt_hour, energy, Wh, Conversion<watt>(1.0)* Conversion<hour>(1.0)); \
-	DerivedUnitType(watt_day, energy, Wd, Conversion<watt>(1.0)* Conversion<day>(1.0)); \
-	DerivedUnitType(british_thermal_unit, energy, BTU, Conversion<joule>(105505585262.0 / 100000000.0)); \
-	DerivedUnitType(british_thermal_unit_iso, energy, BTU_iso, Conversion<joule>(1055056.0 / 1000.0)); \
-	DerivedUnitType(british_thermal_unit_59, energy, BTU59, Conversion<joule>(1054804.0 / 1000.0)); \
-	DerivedUnitType(therm, energy, thm, Conversion<british_thermal_unit_59>(100000.0)); \
-	DerivedUnitType(foot_pound, energy, ftlbf, Conversion<joule>(13558179483314004.0 / 10000000000000000.0)); \
-	DerivedUnitType(square_foot, area, sq_ft, Conversion<foot>(1.0)* Conversion<foot>(1.0)); \
-	DerivedUnitType(square_inch, area, sq_in, Conversion<inch>(1.0)* Conversion<inch>(1.0)); \
-	DerivedUnitType(square_mile, area, sq_mi, Conversion<mile>(1.0)* Conversion<mile>(1.0)); \
-	DerivedUnitType(square_kilometer, area, sq_km, Conversion<kilometer>(1.0)* Conversion<kilometer>(1.0)); \
-	DerivedUnitType(hectare, area, ha, Conversion<square_meter>(1000.0)); \
-	DerivedUnitType(acre, area, acre, Conversion<square_foot>(43560.0)); \
-	DerivedUnitType(cubic_millimeter, volume, cu_mm, CUBED(Conversion<millimeter>(1.0))); \
-	DerivedUnitType(cubic_kilometer, volume, cu_km, CUBED(Conversion<kilometer>(1.0))); \
-	DerivedUnitTypeWithMetricPrefixes(liter, volume, L, CUBED(Conversion<decimeter>(1.0))); \
-	DerivedUnitType(cubic_inch, volume, cu_in, CUBED(Conversion<inch>(1.0))); \
-	DerivedUnitType(cubic_foot, volume, cu_ft, CUBED(Conversion<foot>(1.0))); \
-	DerivedUnitType(cubic_yard, volume, cu_yd, CUBED(Conversion<yard>(1.0))); \
-	DerivedUnitType(cubic_mile, volume, cu_mi, CUBED(Conversion<mile>(1.0))); \
-	DerivedUnitTypeWithMetricPrefixes(gallon, volume, gal, Conversion<cubic_inch>(231.0)); \
-	DerivedUnitType(imperial_gallon, volume, igal, Conversion<gallon>(10.0 / 12.0)); \
-	DerivedUnitType(million_gallon, volume, MG, Conversion<gallon>(1.0) * CalculateMetricPrefixV(mega)); \
-	DerivedUnitType(imperial_million_gallon, volume, IMG, Conversion<imperial_gallon>(1.0) * CalculateMetricPrefixV(mega)); \
-	DerivedUnitType(acre_foot, volume, ac_ft, Conversion<acre>(1.0)* Conversion<foot>(1.0)); \
-	DerivedUnitType(quart, volume, qt, Conversion<gallon>(0.25)); \
-	DerivedUnitType(pint, volume, pt, Conversion<quart>(0.5)); \
-	DerivedUnitType(cup, volume, c, Conversion<pint>(0.5)); \
-	DerivedUnitType(fluid_ounce, volume, fl_oz, Conversion<cup>(0.125)); \
-	DerivedUnitType(barrel, volume, bl, Conversion<gallon>(42.0)); \
-	DerivedUnitType(bushel, volume, bu, Conversion<cubic_inch>(215042.0 / 100.0)); \
-	DerivedUnitType(cord, volume, cord, Conversion<cubic_foot>(128.0)); \
-	DerivedUnitType(tablespoon, volume, tbsp, Conversion<fluid_ounce>(0.5)); \
-	DerivedUnitType(teaspoon, volume, tsp, Conversion<fluid_ounce>(1.0 / 6.0)); \
-	DerivedUnitType(pinch, volume, pinch, Conversion<teaspoon>(1.0 / 8.0)); \
-	DerivedUnitType(dash, volume, dash, Conversion<pinch>(1.0 / 2.0)); \
-	DerivedUnitType(drop, volume, drop, Conversion<fluid_ounce>(1.0 / 360.0)); \
-	DerivedUnitType(fifth, volume, fifth, Conversion<gallon>(0.2)); \
-	DerivedUnitType(dram, volume, dr, Conversion<fluid_ounce>(0.125)); \
-	DerivedUnitType(gill, volume, gi, Conversion<fluid_ounce>(4.0)); \
-	DerivedUnitType(peck, volume, pk, Conversion<bushel>(0.25)); \
-	DerivedUnitType(sack, volume, sacks, Conversion<bushel>(3.0)); \
-	DerivedUnitType(shot, volume, shots, Conversion<fluid_ounce>(3.0 / 2.0)); \
-	DerivedUnitType(strike, volume, strikes, Conversion<bushel>(2.0)); \
-	DerivedUnitType(metric_ton_per_second, fillrate, mTs, Conversion<metric_ton>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(metric_ton_per_minute, fillrate, mTm, Conversion<metric_ton>(1.0) / Conversion<minute>(1.0)); \
-	DerivedUnitType(metric_ton_per_hour, fillrate, mTh, Conversion<metric_ton>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(metric_ton_per_day, fillrate, mTd, Conversion<metric_ton>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(metric_ton_per_year, fillrate, mTy, Conversion<metric_ton>(1.0) / Conversion<year>(1.0)); \
-	DerivedUnitType(cubic_meter_per_hour, flowrate, cmh, Conversion<cubic_meter>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(cubic_meter_per_day, flowrate, cmd, Conversion<cubic_meter>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(cubic_millimeter_per_second, flowrate, cmms, Conversion<cubic_millimeter>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitTypeWithMetricPrefixes(liter_per_second, flowrate, lps, Conversion<liter>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(liter_per_minute, flowrate, lpm, Conversion<liter>(1.0) / Conversion<minute>(1.0)); \
-	DerivedUnitType(liter_per_day, flowrate, lpd, Conversion<liter>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(megaliter_per_day, flowrate, Mlpd, Conversion<megaliter>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(cubic_inch_per_second, flowrate, cis, Conversion<cubic_inch>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(cubic_inch_per_hour, flowrate, cih, Conversion<cubic_inch>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(cubic_foot_per_second, flowrate, cfs, Conversion<cubic_foot>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(cubic_foot_per_hour, flowrate, cfh, Conversion<cubic_foot>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(gallon_per_second, flowrate, gps, Conversion<gallon>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(gallon_per_minute, flowrate, gpm, Conversion<gallon>(1.0) / Conversion<minute>(1.0)); \
-	DerivedUnitType(gallon_per_hour, flowrate, gph, Conversion<gallon>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(gallon_per_day, flowrate, gpd, Conversion<gallon>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(gallon_per_year, flowrate, gpy, Conversion<gallon>(1.0) / Conversion<year>(1.0)); \
-	DerivedUnitType(million_gallon_per_second, flowrate, MGS, Conversion<megagallon>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(million_gallon_per_minute, flowrate, MGM, Conversion<megagallon>(1.0) / Conversion<minute>(1.0)); \
-	DerivedUnitType(million_gallon_per_hour, flowrate, MGH, Conversion<megagallon>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(million_gallon_per_day, flowrate, MGD, Conversion<megagallon>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(million_gallon_per_year, flowrate, MGY, Conversion<megagallon>(1.0) / Conversion<year>(1.0)); \
-	DerivedUnitType(imperial_million_gallon_per_second, flowrate, IMGS, Conversion<imperial_million_gallon>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(imperial_million_gallon_per_minute, flowrate, IMGM, Conversion<imperial_million_gallon>(1.0) / Conversion<minute>(1.0)); \
-	DerivedUnitType(imperial_million_gallon_per_hour, flowrate, IMGH, Conversion<imperial_million_gallon>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(imperial_million_gallon_per_day, flowrate, IMGD, Conversion<imperial_million_gallon>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(imperial_million_gallon_per_year, flowrate, IMGY, Conversion<imperial_million_gallon>(1.0) / Conversion<year>(1.0)); \
-	DerivedUnitType(acre_foot_per_second, flowrate, ac_ft_s, Conversion<acre_foot>(1.0) / Conversion<second>(1.0)); \
-	DerivedUnitType(acre_foot_per_minute, flowrate, ac_ft_m, Conversion<acre_foot>(1.0) / Conversion<minute>(1.0)); \
-	DerivedUnitType(acre_foot_per_hour, flowrate, ac_ft_h, Conversion<acre_foot>(1.0) / Conversion<hour>(1.0)); \
-	DerivedUnitType(acre_foot_per_day, flowrate, ac_ft_d, Conversion<acre_foot>(1.0) / Conversion<day>(1.0)); \
-	DerivedUnitType(acre_foot_per_year, flowrate, ac_ft_y, Conversion<acre_foot>(1.0) / Conversion<year>(1.0)); \
-	DerivedUnitType(grams_per_milliliter, density, g_per_mL, Conversion<gram>(1.0) / Conversion<milliliter>(1.0)); \
-	DerivedUnitType(kilograms_per_liter, density, kg_per_L, Conversion<kilogram>(1.0) / Conversion<liter>(1.0)); \
-	DerivedUnitType(ounces_per_cubic_foot, density, oz_per_cu_ft, Conversion<ounce>(1.0) / Conversion<cubic_foot>(1.0)); \
-	DerivedUnitType(ounces_per_cubic_inch, density, oz_per_cu_in, Conversion<ounce>(1.0) / Conversion<cubic_inch>(1.0)); \
-	DerivedUnitType(ounces_per_gallon, density, oz_per_gal, Conversion<ounce>(1.0) / Conversion<gallon>(1.0)); \
-	DerivedUnitType(pounds_per_cubic_foot, density, lb_per_cu_ft, Conversion<pound>(1.0) / Conversion<cubic_foot>(1.0)); \
-	DerivedUnitType(pounds_per_cubic_inch, density, lb_per_cu_in, Conversion<pound>(1.0) / Conversion<cubic_inch>(1.0)); \
-	DerivedUnitType(pounds_per_gallon, density, lb_per_gal, Conversion<pound>(1.0) / Conversion<gallon>(1.0)); \
-	DerivedUnitType(slugs_per_cubic_foot, density, slug_per_cu_ft, Conversion<slug>(1.0) / Conversion<cubic_foot>(1.0));
+    DerivedUnitType(radian, angle, rad, 1.0, 0); \
+    DerivedUnitTypeWithMetricPrefixes(meter, length, m, 1.0, 0); \
+    DerivedUnitTypeWithMetricPrefixes(second, time, s, 1.0, 0); \
+	DerivedUnitTypeWithMetricPrefixes(gram, mass, g, 1.0 / 1000.0, 0); \
+	DerivedUnitTypeWithMetricPrefixes(ampere, current, A, 1.0, 0); \
+	DerivedUnitType(celsius, temperature, degC, 1.0, 0); \
+    DerivedUnitType(kelvin, temperature, degK, 1.0, -273.15); \
+    DerivedUnitType(fahrenheit, temperature, degF, 5.0 / 9.0, -32.0); \
+	DerivedUnitTypeWithMetricPrefixes(hertz, frequency, Hz, 1.0 / Conversion<second>(1.0), 0); \
+	DerivedUnitType(meters_per_second, velocity, mps, Conversion<meter>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(meters_per_second_squared, acceleration, mps_sq, Conversion<meter>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0)), 0); \
+	DerivedUnitTypeWithMetricPrefixes(newton, force, N, Conversion<kilogram>(1.0)* Conversion<meters_per_second_squared>(1.0), 0); \
+	DerivedUnitTypeWithMetricPrefixes(pascals, pressure, Pa, 1.0, 0); \
+	DerivedUnitType(coulomb, charge, C, 1.0, 0); \
+	DerivedUnitTypeWithMetricPrefixes(watt, power, W, 1.0, 0); \
+	DerivedUnitType(joule, energy, J, 1.0, 0); \
+	DerivedUnitTypeWithMetricPrefixes(volt, voltage, V, 1.0, 0); \
+	DerivedUnitTypeWithMetricPrefixes(ohm, impedance, Ohm, 1.0, 0); \
+	DerivedUnitType(siemens, conductance, S, 1.0, 0); \
+    DerivedUnitType(square_meter, area, sq_m, 1.0, 0); \
+	DerivedUnitType(cubic_meter, volume, cu_m, 1.0, 0); \
+	DerivedUnitType(gram_per_second, fillrate, gs, 1.0 / 1000.0, 0); \
+	DerivedUnitType(cubic_meter_per_second, flowrate, cms, 1.0, 0); \
+	DerivedUnitType(kilograms_per_cubic_meter, density, kg_per_cu_m, 1.0, 0); \
+    DerivedUnitType(degree, angle, deg, Conversion<radian>(3.141592653589793238462643383279502884197169399375105820974944 / 180.0), 0); \
+    DerivedUnitType(foot, length, ft, Conversion<meter>(381.0 / 1250.0), 0); \
+	DerivedUnitType(inch, length, in, Conversion<foot>(1.0 / 12.0), 0); \
+	DerivedUnitType(furlong, length, fur, Conversion<foot>(660), 0); \
+	DerivedUnitType(mile, length, mi, Conversion<foot>(5280), 0); \
+	DerivedUnitType(nautical_mile, length, nmi, Conversion<meter>(1852.0), 0); \
+	DerivedUnitType(astronical_unit, length, au, Conversion<meter>(149597870700.0), 0); \
+	DerivedUnitType(yard, length, yd, Conversion<foot>(3.0), 0); \
+	DerivedUnitType(metric_ton, mass, t, Conversion<kilogram>(1000.0), 0); \
+	DerivedUnitType(pound, mass, lb, Conversion<kilogram>(45359237.0 / 100000000.0), 0); \
+	DerivedUnitType(long_ton, mass, ln_t, Conversion<pound>(2240.0), 0); \
+	DerivedUnitType(short_ton, mass, sh_t, Conversion<pound>(2000.0), 0); \
+	DerivedUnitType(stone, mass, st, Conversion<pound>(14.0), 0); \
+	DerivedUnitType(ounce, mass, oz, Conversion<pound>(1.0 / 16.0), 0); \
+	DerivedUnitType(carat, mass, ct, Conversion<milligram>(200.0), 0); \
+	DerivedUnitType(slug, mass, slug, Conversion<kilogram>(145939029.0 / 10000000.0), 0); \
+	DerivedUnitType(minute, time, min, Conversion<second>(60.0), 0); \
+	DerivedUnitType(hour, time, hr, Conversion<minute>(60.0), 0); \
+	DerivedUnitType(day, time, d, Conversion<hour>(24.0), 0); \
+	DerivedUnitType(week, time, wk, Conversion<day>(7.0), 0); \
+	DerivedUnitType(year, time, yr, Conversion<day>(365.2425), 0); /* includes additional day for every 4 years */ \
+	DerivedUnitType(month, time, mnth, Conversion<year>(1.0 / 12.0), 0); \
+	DerivedUnitType(julian_year, time, a_j, Conversion<second>(31557600.0), 0); \
+	DerivedUnitType(gregorian_year, time, a_g, Conversion<second>(31556952.0), 0); \
+	DerivedUnitType(feet_per_second, velocity, fps, Conversion<foot>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(feet_per_minute, velocity, fpm, Conversion<foot>(1.0) / Conversion<minute>(1.0), 0); \
+    DerivedUnitType(inches_per_day, velocity, ipd, Conversion<inch>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(feet_per_hour, velocity, fph, Conversion<foot>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(miles_per_hour, velocity, mph, Conversion<mile>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(kilometers_per_hour, velocity, kph, Conversion<kilometer>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(knot, velocity, kts, Conversion<nautical_mile>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(feet_per_second_squared, acceleration, fps_sq, Conversion<foot>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0)), 0); \
+	DerivedUnitType(standard_gravity, acceleration, SG, Conversion<meters_per_second_squared>(980665.0 / 100000.0), 0); \
+	DerivedUnitType(pound_f, force, lbf, Conversion<slug>(1.0)* Conversion<feet_per_second_squared>(1.0), 0); \
+	DerivedUnitType(dyne, force, dyn, Conversion<newton>(1.0 / 100000.0), 0); \
+	DerivedUnitType(kilopond, force, kp, Conversion<standard_gravity>(1.0)* Conversion<kilogram>(1.0), 0); \
+	DerivedUnitType(poundal, force, pdl, Conversion<pound>(1.0)* Conversion<foot>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0)), 0); \
+	DerivedUnitType(bar, pressure, bar, Conversion<kilopascals>(100.0), 0); \
+	DerivedUnitType(atmosphere, pressure, atm, Conversion<pascals>(101325.0), 0); \
+	DerivedUnitType(pounds_per_square_inch, pressure, psi, Conversion<pound_f>(1.0) / (Conversion<inch>(1.0) * Conversion<inch>(1.0)), 0); \
+	DerivedUnitType(head, pressure, ft_water, Conversion<pound_f>(62.43) / (Conversion<foot>(1.0) * Conversion<foot>(1.0)), 0); \
+	DerivedUnitType(torr, pressure, torr, Conversion<atmosphere>(1.0 / 760.0), 0); \
+	DerivedUnitTypeWithMetricPrefixes(ampere_hour, charge, Ah, Conversion< ampere>(1.0)* Conversion<hour>(1.0), 0); \
+	DerivedUnitType(horsepower, power, hp, Conversion<watt>(7457.0 / 10.0), 0); \
+	DerivedUnitType(calorie, energy, cal, Conversion<joule>(4184.0 / 1000.0), 0); \
+	DerivedUnitType(watt_minute, energy, Wm, Conversion<watt>(1.0)* Conversion<minute>(1.0), 0); \
+	DerivedUnitTypeWithMetricPrefixes(watt_hour, energy, Wh, Conversion<watt>(1.0)* Conversion<hour>(1.0), 0); \
+	DerivedUnitType(watt_day, energy, Wd, Conversion<watt>(1.0)* Conversion<day>(1.0), 0); \
+	DerivedUnitType(british_thermal_unit, energy, BTU, Conversion<joule>(105505585262.0 / 100000000.0), 0); \
+	DerivedUnitType(british_thermal_unit_iso, energy, BTU_iso, Conversion<joule>(1055056.0 / 1000.0), 0); \
+	DerivedUnitType(british_thermal_unit_59, energy, BTU59, Conversion<joule>(1054804.0 / 1000.0), 0); \
+	DerivedUnitType(therm, energy, thm, Conversion<british_thermal_unit_59>(100000.0), 0); \
+	DerivedUnitType(foot_pound, energy, ftlbf, Conversion<joule>(13558179483314004.0 / 10000000000000000.0), 0); \
+	DerivedUnitType(square_foot, area, sq_ft, Conversion<foot>(1.0)* Conversion<foot>(1.0), 0); \
+	DerivedUnitType(square_inch, area, sq_in, Conversion<inch>(1.0)* Conversion<inch>(1.0), 0); \
+	DerivedUnitType(square_mile, area, sq_mi, Conversion<mile>(1.0)* Conversion<mile>(1.0), 0); \
+	DerivedUnitType(square_kilometer, area, sq_km, Conversion<kilometer>(1.0)* Conversion<kilometer>(1.0), 0); \
+	DerivedUnitType(hectare, area, ha, Conversion<square_meter>(1000.0), 0); \
+	DerivedUnitType(acre, area, acre, Conversion<square_foot>(43560.0), 0); \
+	DerivedUnitType(cubic_millimeter, volume, cu_mm, CUBED(Conversion<millimeter>(1.0)), 0); \
+	DerivedUnitType(cubic_kilometer, volume, cu_km, CUBED(Conversion<kilometer>(1.0)), 0); \
+	DerivedUnitTypeWithMetricPrefixes(liter, volume, L, CUBED(Conversion<decimeter>(1.0)), 0); \
+	DerivedUnitType(cubic_inch, volume, cu_in, CUBED(Conversion<inch>(1.0)), 0); \
+	DerivedUnitType(cubic_foot, volume, cu_ft, CUBED(Conversion<foot>(1.0)), 0); \
+	DerivedUnitType(cubic_yard, volume, cu_yd, CUBED(Conversion<yard>(1.0)), 0); \
+	DerivedUnitType(cubic_mile, volume, cu_mi, CUBED(Conversion<mile>(1.0)), 0); \
+	DerivedUnitTypeWithMetricPrefixes(gallon, volume, gal, Conversion<cubic_inch>(231.0), 0); \
+	DerivedUnitType(imperial_gallon, volume, igal, Conversion<gallon>(10.0 / 12.0), 0); \
+	DerivedUnitType(million_gallon, volume, MG, Conversion<gallon>(1.0) * CalculateMetricPrefixV(mega), 0); \
+	DerivedUnitType(imperial_million_gallon, volume, IMG, Conversion<imperial_gallon>(1.0) * CalculateMetricPrefixV(mega), 0); \
+	DerivedUnitType(acre_foot, volume, ac_ft, Conversion<acre>(1.0)* Conversion<foot>(1.0), 0); \
+	DerivedUnitType(quart, volume, qt, Conversion<gallon>(0.25), 0); \
+	DerivedUnitType(pint, volume, pt, Conversion<quart>(0.5), 0); \
+	DerivedUnitType(cup, volume, c, Conversion<pint>(0.5), 0); \
+	DerivedUnitType(fluid_ounce, volume, fl_oz, Conversion<cup>(0.125), 0); \
+	DerivedUnitType(barrel, volume, bl, Conversion<gallon>(42.0), 0); \
+	DerivedUnitType(bushel, volume, bu, Conversion<cubic_inch>(215042.0 / 100.0), 0); \
+	DerivedUnitType(cord, volume, cord, Conversion<cubic_foot>(128.0), 0); \
+	DerivedUnitType(tablespoon, volume, tbsp, Conversion<fluid_ounce>(0.5), 0); \
+	DerivedUnitType(teaspoon, volume, tsp, Conversion<fluid_ounce>(1.0 / 6.0), 0); \
+	DerivedUnitType(pinch, volume, pinch, Conversion<teaspoon>(1.0 / 8.0), 0); \
+	DerivedUnitType(dash, volume, dash, Conversion<pinch>(1.0 / 2.0), 0); \
+	DerivedUnitType(drop, volume, drop, Conversion<fluid_ounce>(1.0 / 360.0), 0); \
+	DerivedUnitType(fifth, volume, fifth, Conversion<gallon>(0.2), 0); \
+	DerivedUnitType(dram, volume, dr, Conversion<fluid_ounce>(0.125), 0); \
+	DerivedUnitType(gill, volume, gi, Conversion<fluid_ounce>(4.0), 0); \
+	DerivedUnitType(peck, volume, pk, Conversion<bushel>(0.25), 0); \
+	DerivedUnitType(sack, volume, sacks, Conversion<bushel>(3.0), 0); \
+	DerivedUnitType(shot, volume, shots, Conversion<fluid_ounce>(3.0 / 2.0), 0); \
+	DerivedUnitType(strike, volume, strikes, Conversion<bushel>(2.0), 0); \
+	DerivedUnitType(metric_ton_per_second, fillrate, mTs, Conversion<metric_ton>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(metric_ton_per_minute, fillrate, mTm, Conversion<metric_ton>(1.0) / Conversion<minute>(1.0), 0); \
+	DerivedUnitType(metric_ton_per_hour, fillrate, mTh, Conversion<metric_ton>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(metric_ton_per_day, fillrate, mTd, Conversion<metric_ton>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(metric_ton_per_year, fillrate, mTy, Conversion<metric_ton>(1.0) / Conversion<year>(1.0), 0); \
+	DerivedUnitType(cubic_meter_per_hour, flowrate, cmh, Conversion<cubic_meter>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(cubic_meter_per_day, flowrate, cmd, Conversion<cubic_meter>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(cubic_millimeter_per_second, flowrate, cmms, Conversion<cubic_millimeter>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitTypeWithMetricPrefixes(liter_per_second, flowrate, lps, Conversion<liter>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(liter_per_minute, flowrate, lpm, Conversion<liter>(1.0) / Conversion<minute>(1.0), 0); \
+	DerivedUnitType(liter_per_day, flowrate, lpd, Conversion<liter>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(megaliter_per_day, flowrate, Mlpd, Conversion<megaliter>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(cubic_inch_per_second, flowrate, cis, Conversion<cubic_inch>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(cubic_inch_per_hour, flowrate, cih, Conversion<cubic_inch>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(cubic_foot_per_second, flowrate, cfs, Conversion<cubic_foot>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(cubic_foot_per_hour, flowrate, cfh, Conversion<cubic_foot>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(gallon_per_second, flowrate, gps, Conversion<gallon>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(gallon_per_minute, flowrate, gpm, Conversion<gallon>(1.0) / Conversion<minute>(1.0), 0); \
+	DerivedUnitType(gallon_per_hour, flowrate, gph, Conversion<gallon>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(gallon_per_day, flowrate, gpd, Conversion<gallon>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(gallon_per_year, flowrate, gpy, Conversion<gallon>(1.0) / Conversion<year>(1.0), 0); \
+	DerivedUnitType(million_gallon_per_second, flowrate, MGS, Conversion<megagallon>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(million_gallon_per_minute, flowrate, MGM, Conversion<megagallon>(1.0) / Conversion<minute>(1.0), 0); \
+	DerivedUnitType(million_gallon_per_hour, flowrate, MGH, Conversion<megagallon>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(million_gallon_per_day, flowrate, MGD, Conversion<megagallon>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(million_gallon_per_year, flowrate, MGY, Conversion<megagallon>(1.0) / Conversion<year>(1.0), 0); \
+	DerivedUnitType(imperial_million_gallon_per_second, flowrate, IMGS, Conversion<imperial_million_gallon>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(imperial_million_gallon_per_minute, flowrate, IMGM, Conversion<imperial_million_gallon>(1.0) / Conversion<minute>(1.0), 0); \
+	DerivedUnitType(imperial_million_gallon_per_hour, flowrate, IMGH, Conversion<imperial_million_gallon>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(imperial_million_gallon_per_day, flowrate, IMGD, Conversion<imperial_million_gallon>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(imperial_million_gallon_per_year, flowrate, IMGY, Conversion<imperial_million_gallon>(1.0) / Conversion<year>(1.0), 0); \
+	DerivedUnitType(acre_foot_per_second, flowrate, ac_ft_s, Conversion<acre_foot>(1.0) / Conversion<second>(1.0), 0); \
+	DerivedUnitType(acre_foot_per_minute, flowrate, ac_ft_m, Conversion<acre_foot>(1.0) / Conversion<minute>(1.0), 0); \
+	DerivedUnitType(acre_foot_per_hour, flowrate, ac_ft_h, Conversion<acre_foot>(1.0) / Conversion<hour>(1.0), 0); \
+	DerivedUnitType(acre_foot_per_day, flowrate, ac_ft_d, Conversion<acre_foot>(1.0) / Conversion<day>(1.0), 0); \
+	DerivedUnitType(acre_foot_per_year, flowrate, ac_ft_y, Conversion<acre_foot>(1.0) / Conversion<year>(1.0), 0); \
+	DerivedUnitType(grams_per_milliliter, density, g_per_mL, Conversion<gram>(1.0) / Conversion<milliliter>(1.0), 0); \
+	DerivedUnitType(kilograms_per_liter, density, kg_per_L, Conversion<kilogram>(1.0) / Conversion<liter>(1.0), 0); \
+	DerivedUnitType(ounces_per_cubic_foot, density, oz_per_cu_ft, Conversion<ounce>(1.0) / Conversion<cubic_foot>(1.0), 0); \
+	DerivedUnitType(ounces_per_cubic_inch, density, oz_per_cu_in, Conversion<ounce>(1.0) / Conversion<cubic_inch>(1.0), 0); \
+	DerivedUnitType(ounces_per_gallon, density, oz_per_gal, Conversion<ounce>(1.0) / Conversion<gallon>(1.0), 0); \
+	DerivedUnitType(pounds_per_cubic_foot, density, lb_per_cu_ft, Conversion<pound>(1.0) / Conversion<cubic_foot>(1.0), 0); \
+	DerivedUnitType(pounds_per_cubic_inch, density, lb_per_cu_in, Conversion<pound>(1.0) / Conversion<cubic_inch>(1.0), 0); \
+	DerivedUnitType(pounds_per_gallon, density, lb_per_gal, Conversion<pound>(1.0) / Conversion<gallon>(1.0), 0); \
+	DerivedUnitType(slugs_per_cubic_foot, density, slug_per_cu_ft, Conversion<slug>(1.0) / Conversion<cubic_foot>(1.0), 0);
 
-#define DerivedUnitType(type, category, abbreviation, Ratio) \
+#define DerivedUnitType(type, category, abbreviation, Ratio, Translation) \
 	class type final : public value { \
     private: \
         static package unique_pkg(); \
 	public: \
+        typedef GL::value::Categories::category _category; \
 		constexpr static double conversion_ratio{ Ratio }; \
+        constexpr static double conversion_translation{ Translation }; \
         constexpr static std::string_view _abbrev{ #abbreviation }; \
         constexpr static std::string_view _name{ #type }; \
-        type() : value(unique_pkg()) {}; \
-        template <typename T> type(T const& rhs) : value(unique_pkg()) { \
-            if constexpr (std::is_base_of_v<GL::value, T>) this->ConstructorSetTo(rhs); \
+        type() noexcept : value(unique_pkg()) {}; \
+        type(const type& rhs) noexcept : value(unique_pkg()) { GL::value::ConstructorSetTo<type, type>(*this, rhs); }; \
+        type(type&& rhs) noexcept : value(unique_pkg()) { GL::value::ConstructorSetTo<type, type>(*this, std::forward<type>(rhs)); }; \
+        template<typename T, typename = std::enable_if_t<!std::is_same_v<type, std::decay_t<T>>>> type(const T& rhs) noexcept : value(unique_pkg()) { \
+            if constexpr (std::is_base_of_v<GL::value, T>) GL::value::ConstructorSetTo<type, T>(*this, rhs); \
             else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
             else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(rhs); \
             else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
             else packed.m_bits2.val = static_cast<float>(rhs); \
         }; \
-        template <typename T> type(T&& rhs) : value(unique_pkg()) { \
-            if constexpr (std::is_base_of_v<GL::value, T>) this->ConstructorSetTo(std::move(rhs)); \
-            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
-            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
-            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
-            else packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+        template<typename T, typename = std::enable_if_t<!std::is_same_v<type, std::decay_t<T>>>> type(T&& rhs) noexcept : value(unique_pkg()) { \
+            if constexpr (std::is_base_of_v<GL::value, T>) GL::value::ConstructorSetTo<type, T>(*this, std::forward<T>(rhs)); \
+            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
+            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
+            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
+            else packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
         }; \
+        type& operator=(const type& rhs) noexcept { GL::value::TrySetTo<type, type>(*this, rhs); return *this; }; \
+        type& operator=(type&& rhs) noexcept { GL::value::TrySetTo<type, type>(*this, std::forward<type>(rhs)); return *this; }; \
         ~type() = default; \
 	};
 
-#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, prefix, p_abbreviation) \
+#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, prefix, p_abbreviation) \
     class prefix ## type final : public value { \
     private: \
         static package unique_pkg(); \
 	public: \
+        typedef GL::value::Categories::category _category; \
 		constexpr static double conversion_ratio{ type::conversion_ratio * ((double)std::prefix::num / (double)std::prefix::den) }; \
+        constexpr static double conversion_translation{ Translation }; \
         constexpr static std::string_view _abbrev{ #p_abbreviation #abbreviation }; \
         constexpr static std::string_view _name{ #prefix #type }; \
-        prefix ## type() : value(unique_pkg()) {}; \
-        template <typename T> prefix ## type(T const& rhs) : value(unique_pkg()) { \
-            if constexpr (std::is_base_of_v<GL::value, T>) this->ConstructorSetTo(rhs); \
+        prefix ## type() noexcept : value(unique_pkg()) {}; \
+        prefix ## type(const prefix ## type& rhs) noexcept : value(unique_pkg()) { GL::value::ConstructorSetTo<prefix ## type, prefix ## type>(*this, rhs); }; \
+        prefix ## type(prefix ## type&& rhs) noexcept : value(unique_pkg()) { GL::value::ConstructorSetTo<prefix ## type, prefix ## type>(*this, std::forward<prefix ## type>(rhs)); }; \
+        template<typename T, typename = std::enable_if_t<!std::is_same_v<prefix ## type, std::decay_t<T>>>> prefix ## type(const T& rhs) noexcept : value(unique_pkg()) { \
+            if constexpr (std::is_base_of_v<GL::value, T>) GL::value::ConstructorSetTo<prefix ## type, T>(*this, rhs); \
             else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
             else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(rhs); \
             else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
             else packed.m_bits2.val = static_cast<float>(rhs); \
         }; \
-        template <typename T> prefix ## type(T&& rhs) : value(unique_pkg()) { \
-            if constexpr (std::is_base_of_v<GL::value, T>) this->ConstructorSetTo(std::move(rhs)); \
-            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
-            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
-            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
-            else packed.m_bits2.val = static_cast<float>(std::move(rhs)); \
+        template<typename T, typename = std::enable_if_t<!std::is_same_v<prefix ## type, std::decay_t<T>>>> prefix ## type(T&& rhs) noexcept : value(unique_pkg()) { \
+            if constexpr (std::is_base_of_v<GL::value, T>) GL::value::ConstructorSetTo<prefix ## type, T>(*this, std::forward<T>(rhs)); \
+            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
+            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
+            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
+            else packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
         }; \
+        prefix ## type& operator=(const prefix ## type& rhs) noexcept { GL::value::TrySetTo<prefix ## type, prefix ## type>(*this, rhs); return *this; }; \
+        prefix ## type& operator=(prefix ## type&& rhs) noexcept { GL::value::TrySetTo<prefix ## type, prefix ## type>(*this, std::forward<prefix ## type>(rhs)); return *this; }; \
         ~prefix ## type() = default; \
 	};
 
-#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio) \
-    DerivedUnitType(type, category, abbreviation, ratio); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, femto, f); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, pico, p); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, nano, n); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, micro, u); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, milli, m); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, centi, c); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, deci, d); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, deca, da); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, hecto, h); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, kilo, k); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, mega, M); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, giga, G); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, tera, T); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, peta, P)
+#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio, Translation) \
+    DerivedUnitType(type, category, abbreviation, ratio, Translation); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, femto, f); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, pico, p); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, nano, n); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, micro, u); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, milli, m); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, centi, c); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, deci, d); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, deca, da); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, hecto, h); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, kilo, k); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, mega, M); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, giga, G); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, tera, T); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, peta, P)
 
     DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMetricPrefixes() and DerivedUnitType() for all units. Change thosse macro definitions to change the implimentations. 
-
-#pragma region "Unusual units that are manually handled"
-    DerivedUnitType(kelvin, , degK, 1.0);
-    DerivedUnitType(fahrenheit, , degF, 1.0);
-#pragma endregion
 
 #undef DerivedUnitTypeWithMetricPrefixes
 #undef DerivedUnitTypeWithMetricPrefix
 #undef DerivedUnitType
 #undef CalculateMetricPrefixV
-
-    /* Unit Literals (e.g. 1_ft, 1_gpm, etc.) */
-    namespace literals {
-        __forceinline static auto operator""_degF(long double d) { return GL::fahrenheit(static_cast<float>(d)); }
-        __forceinline static auto operator""_degF(unsigned long long d) { return GL::fahrenheit(static_cast<float>(d)); }
-        __forceinline static auto operator""_degK(long double d) { return GL::kelvin(static_cast<float>(d)); }
-        __forceinline static auto operator""_degK(unsigned long long d) { return GL::kelvin(static_cast<float>(d)); }
-    }
 };
 
-#define DerivedUnitType(type, category, abbreviation, ratio) \
+#define DerivedUnitType(type, category, abbreviation, ratio, translation) \
     namespace std { template<> class numeric_limits<GL::type> { public: \
 	    static constexpr double min() { return std::numeric_limits<float>::min(); } \
 	    static constexpr double max() { return std::numeric_limits<float>::max(); } \
@@ -1597,25 +1708,25 @@ namespace GL {
 	        __forceinline static auto operator""_ ## abbreviation (unsigned long long d) { return GL::type(static_cast<float>(d)); } \
     } };
 
-#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, prefix, p_abbreviation) \
-    DerivedUnitType(prefix ## type, category, p_abbreviation ## abbreviation, ratio);
+#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, prefix, p_abbreviation) \
+    DerivedUnitType(prefix ## type, category, p_abbreviation ## abbreviation, ratio, translation);
 
-#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio) \
-	DerivedUnitType(type, category, abbreviation, ratio); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, femto, f); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, pico, p); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, nano, n); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, micro, u); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, milli, m); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, centi, c); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, deci, d); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, deca, da); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, hecto, h); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, kilo, k); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, mega, M); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, giga, G); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, tera, T); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, peta, P)
+#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio, translation) \
+	DerivedUnitType(type, category, abbreviation, ratio, translation); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, femto, f); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, pico, p); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, nano, n); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, micro, u); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, milli, m); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, centi, c); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, deci, d); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, deca, da); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, hecto, h); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, kilo, k); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, mega, M); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, giga, G); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, tera, T); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, peta, P)
 
     DerivedUnitList;
 

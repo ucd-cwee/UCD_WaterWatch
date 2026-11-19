@@ -2346,31 +2346,31 @@ namespace GL {
             // units 
             if (1) {
 // The bug is located here - fix this.  
-#define DerivedUnitType(type, category, abbreviation, Ratio) \
+#define DerivedUnitType(type, category, abbreviation, Ratio, Translation) \
         this->make_class(GL::type_of< GL::type >()).add_function(GL::make_callable(GL::type_of< type >().name(), []() -> type { return type{ 0.0f }; }, GL::function_signature::Constructor | GL::function_signature::Async, {}, {}, GL::type_of< type >())); \
         this->make_class(GL::type_of< GL::value >()).add_function(GL::make_converter<GL::type, GL::value>()); \
         this->make_class(GL::type_of< GL::type >()).add_function(GL::make_converter<GL::value, GL::type>()); \
         this->make_class(GL::type_of< GL::type >()).add_function(GL::make_callable("to_hash", [](GL::type const& rhs) -> size_t { return std::hash<float>()((float)rhs); }))
 
-#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, prefix, prefix_abbrev) \
-        DerivedUnitType(prefix ## type, 0, 0, 0)
+#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, prefix, prefix_abbrev) \
+        DerivedUnitType(prefix ## type, 0, 0, 0, 0)
 
-#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio) \
-    DerivedUnitType(type, category, abbreviation, ratio); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, femto, f); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, pico, p); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, nano, n); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, micro, u); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, milli, m); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, centi, c); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, deci, d); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, deca, da); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, hecto, h); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, kilo, k); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, mega, M); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, giga, G); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, tera, T); \
-	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, peta, P)
+#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio, Translation) \
+    DerivedUnitType(type, category, abbreviation, ratio, Translation); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, femto, f); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, pico, p); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, nano, n); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, micro, u); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, milli, m); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, centi, c); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, deci, d); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, deca, da); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, hecto, h); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, kilo, k); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, mega, M); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, giga, G); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, tera, T); \
+	DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, peta, P)
 
                 DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMetricPrefixes() and DerivedUnitType() for all units. Change thosse macro definitions to change the implimentations. 
 
