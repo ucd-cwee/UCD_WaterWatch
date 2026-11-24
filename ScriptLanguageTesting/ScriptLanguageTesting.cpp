@@ -55,7 +55,7 @@ namespace GL {
                     quantile[pair.first] += pair.second;
                     total_count += pair.second;
                 }
-                });
+            });
             if (total_count > 0) {
                 long long min = -1;
                 long long fst = -1;
@@ -306,7 +306,10 @@ int main() {
         ::Sleep(1000);
         std::cout << GL::foot(10) << std::endl;
         std::cout << GL::acre(10.05f) << std::endl;
+        std::cout << GL::acre(10) + GL::acre(0.05l) << std::endl;
+        std::cout << GL::acre(10) + GL::square_inch(1'000'000l) << std::endl;
         std::cout << GL::acre(10.0) * GL::foot(10.0f) << std::endl;
+        std::cout << GL::square_mile(1.0) / GL::foot(5280) << std::endl;
         std::cout << GL::fahrenheit(GL::celsius(100ull)) << std::endl;
         GL::fahrenheit xyz;
         xyz = GL::celsius(100ull);
