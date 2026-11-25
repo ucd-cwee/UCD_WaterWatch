@@ -504,8 +504,16 @@ namespace GL {
     public:
         // return true if the type is a scalar.
         template <typename T> static constexpr bool is_scalar_constexpr() {
-            using cat = typename T::_category;
-            return ((cat::unitType_m[0] + cat::unitType_m[1] + cat::unitType_m[2] + cat::unitType_m[3] + cat::unitType_m[4] + cat::unitType_m[5]) == 0.0);
+            if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>) {
+                using cat = typename T::_category;
+                return ((cat::unitType_m[0] + cat::unitType_m[1] + cat::unitType_m[2] + cat::unitType_m[3] + cat::unitType_m[4] + cat::unitType_m[5]) == 0.0);
+            }
+            else if constexpr (std::is_same_v<GL::value, T>) {
+                return false;
+            }
+            else {
+                return true;
+            }
         };
         template <typename LHS, typename RHS> static constexpr bool same_si_units_constexpr() {
             using cat1 = typename LHS::_category;
@@ -2111,7 +2119,11 @@ static __forceinline value::package value::compound_units_partial_constexpr(valu
             return value(compound_units< true >(this->load(), rhs.load())); \
         } \
         else { \
-            return GL::value(compound_units< true >(this->load(), GL::value(rhs).load())); \
+            if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<type, GL::scalar, true>>) { \
+                 return value(compound_units_partial_constexpr< type, GL::scalar, true >(this->load(), GL::scalar(rhs).load())); \
+            } else { \
+                 return GL::PredictType_CompoundUnit_t<type, GL::scalar, true>(compound_units_partial_constexpr< type, GL::scalar, true >(this->load(), GL::scalar(rhs).load())); \
+            } \
         } \
     }; \
     template<typename T> __forceinline GL::PredictType_CompoundUnit_t<type, T, false> type::operator/(T const& rhs) const { \
@@ -2126,7 +2138,11 @@ static __forceinline value::package value::compound_units_partial_constexpr(valu
             return value(compound_units< false >(this->load(), rhs.load())); \
         } \
         else { \
-            return GL::value(compound_units< false >(this->load(), GL::value(rhs).load())); \
+            if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<type, GL::scalar, false>>) { \
+                 return value(compound_units_partial_constexpr< type, GL::scalar, false >(this->load(), GL::scalar(rhs).load())); \
+            } else { \
+                 return GL::PredictType_CompoundUnit_t<type, GL::scalar, false>(compound_units_partial_constexpr< type, GL::scalar, false >(this->load(), GL::scalar(rhs).load())); \
+            } \
         } \
     }; \
     template<typename T> __forceinline type type::operator+(T const& rhs) const { \

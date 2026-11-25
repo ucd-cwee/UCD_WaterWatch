@@ -255,9 +255,12 @@ namespace GL {
 };
 
 #include "../GpuProgramming/matrix.h"
+/*
 using namespace GL::literals;
 static constexpr auto XYZ = 10.03_ac;
 static constexpr auto XYZ = 10.03_n;
+*/
+// static constexpr auto xyz = GL::value::is_scalar_constexpr<GL::scalar>();
 
 int main() {
     // pre-warm the thread
@@ -302,7 +305,10 @@ int main() {
 #endif
         ::Sleep(1000);
         using namespace GL::literals;
-        std::cout << 10_n << std::endl;
+        std::cout << 10_n << std::endl;        
+        std::cout << 10_ft * 10.0l << std::endl;
+        std::cout << 10_ft * 10.0_n << std::endl;
+        std::cout << 10_n * 10.0_ft << std::endl;
         std::cout << 10_ft << std::endl;
         std::cout << 10.05_ac << std::endl;
         std::cout << 10_ac + 0.05_ac << std::endl;
