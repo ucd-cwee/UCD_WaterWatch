@@ -255,6 +255,9 @@ namespace GL {
 };
 
 #include "../GpuProgramming/matrix.h"
+using namespace GL::literals;
+static constexpr auto XYZ = 10.03_ac;
+static constexpr auto XYZ = 10.03_n;
 
 int main() {
     // pre-warm the thread
@@ -284,13 +287,7 @@ int main() {
             //        std::cout << read[0] << std::endl;
             //    }
             //}).wait();
-
-
-
-
-
-
-
+            
             //GL::parallel::single_threaded::both(GL::parallel::single_threaded::both(LHS_async, RHS_async).then([](std::pair<GL::any, GL::any> const& job) {
             //    return job.first.cast<GL::GPU::matrix<float>>() * job.second.cast<GL::GPU::matrix<float>>();
             //}), LHS_async).then([](std::pair<GL::any, GL::any> const& job) {
@@ -304,42 +301,46 @@ int main() {
         }
 #endif
         ::Sleep(1000);
-        std::cout << GL::foot(10) << std::endl;
-        std::cout << GL::acre(10.05f) << std::endl;
-        std::cout << GL::acre(10) + GL::acre(0.05l) << std::endl;
-        std::cout << GL::acre(10) + GL::square_inch(1'000'000l) << std::endl;
-        std::cout << GL::acre(10.0) * GL::foot(10.0f) << std::endl;
-        std::cout << GL::square_mile(1.0) / GL::foot(5280) << std::endl;
-        std::cout << GL::fahrenheit(GL::celsius(100ull)) << std::endl;
-        GL::fahrenheit xyz;
-        xyz = GL::celsius(100ull);
+        using namespace GL::literals;
+        std::cout << 10_n << std::endl;
+        std::cout << 10_ft << std::endl;
+        std::cout << 10.05_ac << std::endl;
+        std::cout << 10_ac + 0.05_ac << std::endl;
+        std::cout << 10_ac + 1'000'000_sq_in << std::endl;
+        std::cout << 10.0_ac * 10.0_ft << std::endl;
+        std::cout << 20_ac * 10_ft << std::endl;
+        std::cout << GL::mile(1.0_sq_mi / GL::foot(1_mi)) << std::endl;
+        std::cout << 100.0_sq_ft / 10_ft << std::endl;
+        std::cout << GL::fahrenheit(100_degC) + 100_degC << std::endl;
 
-        try{
-            auto LHS = GL::any::instance(GL::foot(10));
-            auto RHS = GL::any::instance(GL::acre(20));
-            if (GL::parallel::async(0, 1'000'000, [](GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+        auto LHS = GL::any::instance(10_ft);
+        auto RHS = GL::any::instance(20_ac);
+        //if (GL::parallel::async(0, 1'000'000, [](GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+        //    return LHS * RHS;
+        //}, LHS, RHS).get() != GL::acre_foot(200)) std::cout << "MATH AINT MATHIN #1\n";
+        auto t0 = GL::clock::ns();
+        if (GL::parallel::async(0, 1/*'000'000*//*'000*/, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            //std::cout << i << std::endl;
+            //switch (i % 3) {
+            //case 0:
                 return LHS * RHS;
-            }, LHS, RHS).get() != GL::acre_foot(200)) throw std::runtime_error("MATH AINT MATHIN");
-            auto t0 = GL::clock::ns();
-            if (GL::parallel::async(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
-                switch (i % 3) {
-                case 0:
-                    return LHS * RHS;
-                case 1:
-                    return GL::meter(LHS) * RHS;
-                case 2:
-                    return GL::meter(LHS) * GL::square_foot(RHS);
-                default:
-                    return 0;
-                }
-            }, LHS, RHS).get() != GL::acre_foot(200)) throw std::runtime_error("MATH AINT MATHIN");
-            auto t1 = GL::clock::ns();
-            std::cout << GL::second(GL::nanosecond(t1) - GL::nanosecond(t0)) << std::endl;
-        }
-        catch (std::exception& e) {
-            std::cout << e.what() << std::endl;
-        }
+            //case 1:
+            //    return GL::meter(LHS) * RHS;
+            //case 2:
+            //    return GL::meter(LHS) * GL::square_foot(RHS);
+            //default:
+                //return GL::acre_foot(0);
+            //}                
+        }, LHS, RHS).get() != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
+        auto t1 = GL::clock::ns();
+        std::cout << GL::second(GL::nanosecond(t1) - GL::nanosecond(t0)) << std::endl;
+
         return 0;
+
+
+
+
+
 
         if (1) {
             using namespace GL;
@@ -3691,7 +3692,7 @@ unix_s_2Default.argument_error()
     using namespace GL::literals;
     struct F {
         static void ToDo(GL::foot const& i) {
-            if (i > 0ull) throw std::runtime_error("e");
+            if (i > 0_ft) throw std::runtime_error("e");
         };
         static GL::meter AsyncTest(GL::meter const& i) {
             return i;

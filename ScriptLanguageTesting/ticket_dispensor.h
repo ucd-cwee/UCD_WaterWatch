@@ -165,7 +165,7 @@ namespace GL {
 
     public:
         GL::atomic_uint_stack // 
-        //GL::parallel_atomic_uint_stack
+        // GL::parallel_atomic_uint_stack
             queue;
         std::atomic<size_t>
             indexes{ 0 };

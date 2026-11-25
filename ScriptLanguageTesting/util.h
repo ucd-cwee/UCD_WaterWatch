@@ -12,6 +12,7 @@
 #include <winnt.h>
 #include <mutex>
 #include <shared_mutex>
+#include <functional>
 
 namespace GL {
     void* malloc(size_t bytes);
@@ -722,6 +723,375 @@ namespace GL {
     //      printf("hello ");
     // }
 #define defer(x) decltype(auto) FINALLY_CONCAT(defer_, __LINE__) { GL::utilities::make_finally([&] { x; }) }
+
+    namespace detail {
+        template <typename T>
+        struct is_static_member_function : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) const> : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...)> : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) const volatile> : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) volatile> : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...)&> : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) const&> : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...)&&> : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) const&&> : std::false_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) noexcept> : std::true_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) const noexcept> : std::true_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) volatile noexcept> : std::true_type {};
+
+        template <typename R, typename C, typename... Args>
+        struct is_static_member_function<R(C::*)(Args...) const volatile noexcept> : std::true_type {};
+
+        template<typename... Param> struct Function_Params {
+            typedef std::tuple<Param...> argType;
+            static constexpr auto numArgs = std::tuple_size_v<argType>;
+
+            // Specialization to unpack the tuple's internal parameter pack
+            template <typename Ret>
+            struct to_function_pointer {
+                using type = Ret(*)(Param...);
+            };
+        };
+
+        template<typename Ret, typename Class, typename Params, bool IsMember = false, bool IsMemberObject = false, bool IsObject = false/*, bool IsStatelessObject = false*/>
+        struct Function_Signature {
+            typedef Params Param_Types;
+            typedef Class Class_Type;
+            typedef Ret Return_Type;
+
+            // constexpr static const bool is_stateless_object = IsStatelessObject; // e.g. lambda object that does not capture anything
+            constexpr static const bool is_object = IsObject; // e.g. lambda object
+            constexpr static const bool is_member = IsMember; // e.g. first param MUST be an alive Class type. May be function or parameter.
+            constexpr static const bool is_member_object = IsMemberObject; // e.g. first param MUST be an alive Class type. Will be a parameter of the Class.
+            constexpr static const bool is_member_function = !is_member_object && is_member; // e.g. first param MUST be an alive Class type. Will be a parameter of the Class.
+            constexpr static const bool is_static_member_function = std::is_same_v< Class_Type, void>; // e.g. free function
+
+            template<typename T> constexpr Function_Signature(T&&) noexcept { };
+            constexpr Function_Signature() noexcept = default;
+        };
+
+        // Free functions
+        template<typename Ret, typename... Param>
+        Function_Signature(Ret(*f)(Param...))
+            ->Function_Signature<Ret, void, Function_Params<Param...>, false, false, false>; // static function
+
+        // no reference specifier
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile)
+            ->Function_Signature<Ret, Class, Function_Params<volatile Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile const)
+            ->Function_Signature<Ret, Class, Function_Params<volatile const Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...))
+            ->Function_Signature<Ret, Class, Function_Params<Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) const)
+            ->Function_Signature<Ret, Class, Function_Params<const Class&, Param...>, true, false, false>; // member function
+
+        // & reference specifier
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile&)
+            ->Function_Signature<Ret, Class, Function_Params<volatile Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile const&)
+            ->Function_Signature<Ret, Class, Function_Params<volatile const Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...)&)
+            ->Function_Signature<Ret, Class, Function_Params<Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) const&)
+            ->Function_Signature<Ret, Class, Function_Params<const Class&, Param...>, true, false, false>; // member function
+
+        // && reference specifier
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile&&)
+            ->Function_Signature<Ret, Class, Function_Params<volatile Class&&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile const&&)
+            ->Function_Signature<Ret, Class, Function_Params<volatile const Class&&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...)&&)
+            ->Function_Signature<Ret, Class, Function_Params<Class&&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) const&&)
+            ->Function_Signature<Ret, Class, Function_Params<const Class&&, Param...>, true, false, false>; // member function
+
+        // Free functions
+        template<typename Ret, typename... Param>
+        Function_Signature(Ret(*f)(Param...) noexcept)
+            ->Function_Signature<Ret, void, Function_Params<Param...>, false, false, false>; // static function
+
+        // no reference specifier
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<volatile Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile const noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<volatile const Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) const noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<const Class&, Param...>, true, false, false>; // member function
+
+        // & reference specifier
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile& noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<volatile Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile const& noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<volatile const Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) & noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<Class&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) const& noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<const Class&, Param...>, true, false, false>; // member function
+
+        // && reference specifier
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile&& noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<volatile Class&&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) volatile const&& noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<volatile const Class&&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) && noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<Class&&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class, typename... Param>
+        Function_Signature(Ret(Class::* f)(Param...) const&& noexcept)
+            ->Function_Signature<Ret, Class, Function_Params<const Class&&, Param...>, true, false, false>; // member function
+
+        template<typename Ret, typename Class>
+        Function_Signature(Ret Class::* f)
+            ->Function_Signature<Ret, Class, Function_Params<Class&>, true, true, false>; // member object
+
+        namespace impl {
+            template<typename Ret, typename Class, typename Params, bool IsMember = false, bool IsMemberObject = false, bool IsObject = false/*, bool IsStatelessObject = false*/>
+            struct Function_Signature_m1 {
+                typedef Params Param_Types;
+                typedef Class Class_Type;
+                typedef Ret Return_Type;
+
+                // constexpr static const bool is_stateless_object = IsStatelessObject; // e.g. lambda object that does not capture anything
+                constexpr static const bool is_object = IsObject; // e.g. lambda object
+                constexpr static const bool is_member = IsMember; // e.g. first param MUST be an alive Class type. May be function or parameter.
+                constexpr static const bool is_member_object = IsMemberObject; // e.g. first param MUST be an alive Class type. Will be a parameter of the Class.
+                constexpr static const bool is_member_function = !is_member_object && is_member; // e.g. first param MUST be an alive Class type. Will be a parameter of the Class.
+                constexpr static const bool is_static_member_function = std::is_same_v< Class_Type, void>; // e.g. free function
+
+                template<typename T> constexpr Function_Signature_m1(T&&) noexcept { };
+                constexpr Function_Signature_m1() noexcept = default;
+            };
+
+            // Free functions
+            template<typename Ret, typename... Param>
+            Function_Signature_m1(Ret(*f)(Param...))
+                ->Function_Signature_m1<Ret, void, Function_Params<Param...>, false, false, false>; // static function
+
+            // no reference specifier
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile const)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...))
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) const)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            // & reference specifier
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile&)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile const&)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...)&)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) const&)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            // && reference specifier
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile&&)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile const&&)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...)&&)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) const&&)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            // Free functions
+            template<typename Ret, typename... Param>
+            Function_Signature_m1(Ret(*f)(Param...) noexcept)
+                ->Function_Signature_m1<Ret, void, Function_Params<Param...>, false, false, false>; // static function
+
+            // no reference specifier
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile const noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) const noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            // & reference specifier
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile& noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile const& noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) & noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) const& noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            // && reference specifier
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile&& noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) volatile const&& noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) && noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+            template<typename Ret, typename Class, typename... Param>
+            Function_Signature_m1(Ret(Class::* f)(Param...) const&& noexcept)
+                ->Function_Signature_m1<Ret, Class, Function_Params<Param...>, true, false, false>; // member function
+
+        }
+
+        // primary template handles types that have no nested ::type member:
+        template<class, class = std::void_t<>>
+        struct has_call_operator : std::false_type {};
+
+        // specialization recognizes types that do have a nested ::type member:
+        template<class T>
+        struct has_call_operator<T, std::void_t<decltype(&T::operator())>> : std::true_type {};
+
+        template<typename Func>
+        auto function_signature(Func const& f) {
+            if constexpr (has_call_operator<Func>::value) {
+                return Function_Signature<
+                    typename decltype(Function_Signature{ &std::decay_t<Func>::operator() })::Return_Type,
+                    void,
+                    typename decltype(impl::Function_Signature_m1{ &std::decay_t<Func>::operator() })::Param_Types,
+                    false,
+                    false,
+                    true
+                    // , std::is_empty_v<Func>
+                > {};
+            }
+            else {
+                return Function_Signature{ f };
+            }
+        };
+
+        template<typename Obj, typename Param1, typename... Rest>
+        Param1 get_first_param(Function_Params<Param1, Rest...>, Obj&& obj) {
+            return static_cast<Param1>(std::forward<Obj>(obj));
+        };
+    }
+
+    namespace parallel {
+        namespace impl {
+            template<typename T> struct count_arg;
+            template<typename R, typename ...Args> struct count_arg<std::function<R(Args...)>> { static constexpr const size_t value = sizeof...(Args); };
+            template <typename... Args> constexpr size_t sizeOfParameterPack(Args... Fargs) { return sizeof...(Args); }
+            template<typename R> struct function_traits {
+                typedef R result_type;
+                typedef std::tuple<> arguments;
+            };
+            template<typename R> struct function_traits<std::function<R(void)>> {
+                typedef R result_type;
+                typedef std::tuple<> arguments;
+            };
+            template<typename R, typename... Args> struct function_traits<std::function<R(Args...)>> {
+                typedef R result_type;
+                typedef std::tuple<Args...> arguments;
+            };
+        };
+    };
+
 
 };
 

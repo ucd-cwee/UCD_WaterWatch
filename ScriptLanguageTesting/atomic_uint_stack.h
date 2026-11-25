@@ -134,42 +134,41 @@ namespace GL {
             free_head.Node(0); // free_head.store(*temp.Node(0), std::memory_order_relaxed);
         }
 
-                // Push a value onto the stack
-                __declspec(noinline) bool push(unsigned int value) {
-                    while (true) {
-                        // 1. Grab an available node index from the freelist
-                        unsigned int node_idx = Pop(free_head);
-                        if (node_idx == INVALID) {
-                            nodes.get_or_make(
-                                decltype(nodes)::block_to_total_allocsize(decltype(nodes)::total_allocsize_to_block(nodes.size()) + 1) - 1
-                            );
-                            continue;
-                        }
-
-                        // 2. Assign the data
-                        nodes[node_idx].data = value;
-
-                        // 3. Push it onto the main stack
-                        Stack_Push(head, node_idx);
-                        return true;
-                    }
+        // Push a value onto the stack
+        __declspec(noinline) bool push(unsigned int value) {
+            while (true) {
+                // 1. Grab an available node index from the freelist
+                unsigned int node_idx = Pop(free_head);
+                if (node_idx == INVALID) {
+                    nodes.get_or_make(
+                        decltype(nodes)::block_to_total_allocsize(decltype(nodes)::total_allocsize_to_block(nodes.size()) + 1) - 1
+                    );
+                    continue;
                 }
 
-                // Pop a value from the stack
-                __declspec(noinline) bool try_pop(unsigned int& result) {
-                    // 1. Grab a node index from the main stack
-                    unsigned int node_idx = Pop(head);
-                    if (node_idx == INVALID) {
-                        return false; // Stack underflow (empty)
-                    }
+                // 2. Assign the data
+                nodes[node_idx].data = value;
 
-                    // 2. Extract data
-                    result = nodes[node_idx].data;
+                // 3. Push it onto the main stack
+                Stack_Push(head, node_idx);
+                return true;
+            }
+        };
 
-                    // 3. Return the node index back to the freelist
-                    Stack_Push(free_head, node_idx);
-                    return true;
-                }
+        // Pop a value from the stack
+        __declspec(noinline) bool try_pop(unsigned int& result) {
+            // 1. Grab a node index from the main stack
+            unsigned int node_idx = Pop(head);
+            if (node_idx == INVALID) 
+                return false; // Stack underflow (empty)            
+
+            // 2. Extract data
+            result = nodes[node_idx].data;
+
+            // 3. Return the node index back to the freelist
+            Stack_Push(free_head, node_idx);
+            return true;
+        };
     };
 
     class parallel_atomic_uint_stack {

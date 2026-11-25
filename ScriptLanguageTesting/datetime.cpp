@@ -100,7 +100,7 @@ namespace GL {
 	}
 	int	datetime::getNumDaysInSameMonth(datetime const& in) {
 		datetime delta = in;
-		return (int)(float)(GL::day(datetime(delta).ToEndOfMonth() - datetime(delta).ToStartOfMonth()) + 0.5).floor();
+		return (int)(float)(GL::day(datetime(delta).ToEndOfMonth() - datetime(delta).ToStartOfMonth()) + GL::day(0.5f)).floor();
 	};
 	datetime datetime::make_time(int year, int month , int day, int hour , int minute , float second/*, bool useLocalTime*/) {
 		datetime t = datetime::timeFromString(GL::printf("%i/%i/%i %i:%i:%f", year, month, day, hour, minute, second));

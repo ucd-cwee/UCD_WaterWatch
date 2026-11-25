@@ -203,32 +203,30 @@ namespace GL {
     };
 
     namespace util {        
-        class ticket_return {
-        private:
-            static GL::ticket_dispensor<false>& parent_ticket_dispensor() {
-                static GL::ticket_dispensor<false> out;
-                return out;
-            };
-        public:
-            const size_t ticket;
-        public:
-            ticket_return() : ticket{ 0 } {
-                const_cast<size_t&>(ticket) = parent_ticket_dispensor().get_ticket();
-            };
-            ~ticket_return() {
-                parent_ticket_dispensor().return_ticket(ticket);
-            };
-        };
+        
 
         //size_t get_thread_id() {
         //    thread_local ticket_return ticket;
         //    thread_local size_t out{ ticket.ticket };
         //    return out;
         //};
-        thread_local ticket_return ticket;
+        
         size_t get_thread_id() {
-            thread_local size_t out = 0ull;
-            // out += (out == 0ull) * ticket.ticket;
+            static GL::ticket_dispensor<false>* parent_ticket_dispensor{ nullptr };
+            class ticket_return {
+            public:
+                const size_t ticket;
+            public:
+                ticket_return() : ticket{ 0 } {
+                    if (!parent_ticket_dispensor) parent_ticket_dispensor = new GL::ticket_dispensor<false>();
+                    const_cast<size_t&>(ticket) = parent_ticket_dispensor->get_ticket();
+                };
+                ~ticket_return() {
+                    if (parent_ticket_dispensor) parent_ticket_dispensor->return_ticket(ticket);
+                };
+            };
+            thread_local ticket_return ticket;
+            thread_local size_t out{ 0ull };
             if (!out) out = ticket.ticket;
             return out;
         };
