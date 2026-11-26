@@ -174,61 +174,30 @@ namespace GL {
     public:
         class Categories {
         public:
-            class dimensionless { public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 0, 0, 0, 0 }; };
-            class length {      public: static constexpr std::array<double, 6> unitType_m{ 1, 0, 0, 0, 0, 0 }; };
-            class mass {        public: static constexpr std::array<double, 6> unitType_m{ 0, 1, 0, 0, 0, 0 }; };
-            class time {        public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 1, 0, 0, 0 }; };
-            class current {     public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 0, 1, 0, 0 }; };
-            class temperature { public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 0, 0, 1, 0 }; };
-            class angle {       public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 0, 0, 0, 1 }; };
-            class frequency {
-            public: static constexpr std::array<double, 6> unitType_m{ 0, 0, -1, 0, 0, 0 };
-            };
-            class velocity {
-            public: static constexpr std::array<double, 6> unitType_m{ 1, 0, -1, 0, 0, 0 };
-            };
-            class acceleration {
-            public: static constexpr std::array<double, 6> unitType_m{ 1, 0, -2, 0, 0, 0 };
-            };
-            class force {
-            public: static constexpr std::array<double, 6> unitType_m{ 1, 1, -2, 0, 0, 0 };
-            };
-            class pressure {
-            public: static constexpr std::array<double, 6> unitType_m{ -1, 1, -2, 0, 0, 0 };
-            };
-            class charge {
-            public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 1, 1, 0, 0 };
-            };
-            class power {
-            public: static constexpr std::array<double, 6> unitType_m{ 2, 1, -3, 0, 0, 0 };
-            };
-            class energy {
-            public: static constexpr std::array<double, 6> unitType_m{ 2, 1, -2, 0, 0, 0 };
-            };
-            class voltage {
-            public: static constexpr std::array<double, 6> unitType_m{ 2, 1, -3, -1, 0, 0 };
-            };
-            class impedance {
-            public: static constexpr std::array<double, 6> unitType_m{ 2, 1, -3, -2, 0, 0 };
-            };
-            class conductance {
-            public: static constexpr std::array<double, 6> unitType_m{ -2, -1, 3, 2, 0, 0 };
-            };
-            class area {
-            public: static constexpr std::array<double, 6> unitType_m{ 2, 0, 0, 0, 0, 0 };
-            };
-            class volume {
-            public: static constexpr std::array<double, 6> unitType_m{ 3, 0, 0, 0, 0, 0 };
-            };
-            class fillrate {
-            public: static constexpr std::array<double, 6> unitType_m{ 0, 1, -1, 0, 0, 0 };
-            };
-            class flowrate {
-            public: static constexpr std::array<double, 6> unitType_m{ 3, 0, -1, 0, 0, 0 };
-            };
-            class density {
-            public: static constexpr std::array<double, 6> unitType_m{ -3, 1, 0, 0, 0, 0 };
-            };
+            class dimensionless { 
+                                public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 0, 0, 0, 0 }; }; // dimensionless scalar unit
+            class length {      public: static constexpr std::array<double, 6> unitType_m{ 1, 0, 0, 0, 0, 0 }; }; // si unit
+            class mass {        public: static constexpr std::array<double, 6> unitType_m{ 0, 1, 0, 0, 0, 0 }; }; // si unit
+            class time {        public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 1, 0, 0, 0 }; }; // si unit
+            class current {     public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 0, 1, 0, 0 }; }; // si unit
+            class temperature { public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 0, 0, 1, 0 }; }; // si unit
+            class angle {       public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 0, 0, 0, 1 }; }; // si unit
+            class frequency {   public: static constexpr std::array<double, 6> unitType_m{ 0, 0,-1, 0, 0, 0 }; }; // derived unit
+            class velocity {    public: static constexpr std::array<double, 6> unitType_m{ 1, 0,-1, 0, 0, 0 }; }; // derived unit
+            class acceleration {public: static constexpr std::array<double, 6> unitType_m{ 1, 0,-2, 0, 0, 0 }; }; // derived unit
+            class force {       public: static constexpr std::array<double, 6> unitType_m{ 1, 1,-2, 0, 0, 0 }; }; // derived unit
+            class pressure {    public: static constexpr std::array<double, 6> unitType_m{-1, 1,-2, 0, 0, 0 }; }; // derived unit
+            class charge {      public: static constexpr std::array<double, 6> unitType_m{ 0, 0, 1, 1, 0, 0 }; }; // derived unit
+            class power {       public: static constexpr std::array<double, 6> unitType_m{ 2, 1,-3, 0, 0, 0 }; }; // derived unit
+            class energy {      public: static constexpr std::array<double, 6> unitType_m{ 2, 1,-2, 0, 0, 0 }; }; // derived unit
+            class voltage {     public: static constexpr std::array<double, 6> unitType_m{ 2, 1,-3,-1, 0, 0 }; }; // derived unit
+            class impedance {   public: static constexpr std::array<double, 6> unitType_m{ 2, 1,-3,-2, 0, 0 }; }; // derived unit
+            class conductance { public: static constexpr std::array<double, 6> unitType_m{-2,-1, 3, 2, 0, 0 }; }; // derived unit
+            class area {        public: static constexpr std::array<double, 6> unitType_m{ 2, 0, 0, 0, 0, 0 }; }; // derived unit
+            class volume {      public: static constexpr std::array<double, 6> unitType_m{ 3, 0, 0, 0, 0, 0 }; }; // derived unit
+            class fillrate {    public: static constexpr std::array<double, 6> unitType_m{ 0, 1,-1, 0, 0, 0 }; }; // derived unit
+            class flowrate {    public: static constexpr std::array<double, 6> unitType_m{ 3, 0,-1, 0, 0, 0 }; }; // derived unit
+            class density {     public: static constexpr std::array<double, 6> unitType_m{-3, 1, 0, 0, 0, 0 }; }; // derived unit
         };
         union package {
         public:
@@ -310,12 +279,12 @@ namespace GL {
                 double meters, double kilograms, double seconds,
                 double amperes, double celsius, double radians) noexcept
             {
-                uint64_t h = (double_to_bits_cxx17(meters) * 0xbf58476d1ce4e5b9ULL) ^
-                    (double_to_bits_cxx17(kilograms) * 0x94d049bb133111ebULL) ^
-                    (double_to_bits_cxx17(seconds) * 0xd6e8feb86659fd93ULL) ^
-                    (double_to_bits_cxx17(amperes) * 0xa0761d6478bd642fULL) ^
-                    (double_to_bits_cxx17(celsius) * 0xe7037ed1a0b428dbULL) ^
-                    (double_to_bits_cxx17(radians) * 0x8ebc6af09c88c6e3ULL);
+                uint64_t h = ((double_to_bits_cxx17(meters) + 0x9e3779b9) * 0xbf58476d1ce4e5b9ULL) ^
+                    ((double_to_bits_cxx17(kilograms) + 0x9e3779b9) * 0x94d049bb133111ebULL) ^
+                    ((double_to_bits_cxx17(seconds) + 0x9e3779b9) * 0xd6e8feb86659fd93ULL) ^
+                    ((double_to_bits_cxx17(amperes) + 0x9e3779b9) * 0xa0761d6478bd642fULL) ^
+                    ((double_to_bits_cxx17(celsius) + 0x9e3779b9) * 0xe7037ed1a0b428dbULL) ^
+                    ((double_to_bits_cxx17(radians) + 0x9e3779b9) * 0x8ebc6af09c88c6e3ULL);
                 return static_cast<uint16_t>(h >> 48);
             };
 #else
@@ -565,24 +534,22 @@ namespace GL {
             return pkg.m_bits.si_unit == 0;
         };
         // Cast a unit value to a similar type. E.g. foot to meter, gallon to cubic foot, inch to scalar, or scalar to inch. Inch to gallon would throw an exception.
-        template <typename From, typename To> static package cast_partial_constexpr(package from, package const& to) {
+        template <typename From, typename To> static package cast_partial_constexpr(package from) {
             if constexpr (is_scalar_constexpr<To>()) {
-                from.m_bits2.unit_hash = 0;
+                return package(package::bitset2{ (uint32_t)0, from.m_bits2.val });
             }
             else if constexpr (is_scalar_constexpr<From>()) {
-                from.m_bits2.unit_hash = to.m_bits2.unit_hash;
+                return package(package::bitset2{ To::unit_hash, from.m_bits2.val });
             }
             else if constexpr (identical_units_constexpr<From, To>()) {
-                // do nothing
+                return package(from.m_n64);
             }
-            else if constexpr (same_si_units_constexpr<From, To>()) {                
-                from.m_bits.val = static_cast<float>((((static_cast<double>(from.m_bits.val) + From::conversion_translation) * From::conversion_ratio) / To::conversion_ratio) - To::conversion_translation);                
-                from.m_bits.impl_unit = to.m_bits.impl_unit;
+            else if constexpr (same_si_units_constexpr<From, To>()) {      
+                return package(package::bitset2{ To::unit_hash, static_cast<float>((((static_cast<double>(from.m_bits.val) + From::conversion_translation) * From::conversion_ratio) / To::conversion_ratio) - To::conversion_translation) });
             }
             else {
                 static_assert(false, "Normal arithmetic failed due to incompatible non-scalar value");
             }
-            return from;
         };
         // Cast a unit value to a similar type. E.g. foot to meter, gallon to cubic foot, inch to scalar, or scalar to inch. Inch to gallon would throw an exception.
         static package cast(package from, package const& to) {
@@ -760,11 +727,11 @@ namespace GL {
             if constexpr (identical_units_constexpr<LHS,RHS>()) 
                 return toDo(A.m_bits.val, V.m_bits.val);            
             else if constexpr (same_si_units_constexpr<LHS, RHS>()) 
-                return toDo(A.m_bits.val, cast_partial_constexpr<RHS, LHS>(V, A).m_bits.val);            
+                return toDo(A.m_bits.val, cast_partial_constexpr<RHS, LHS>(V).m_bits.val);            
             else 
                 return toDo(A.m_bits.val, V.m_bits.val);            
         };
-        template <typename LHS, typename RHS, bool multiplication = true> static package compound_units_partial_constexpr(package lhs, package rhs);
+        template <typename LHS, typename RHS, bool multiplication = true> static constexpr package compound_units_partial_constexpr(package lhs, package rhs);
         template <typename LHS, typename RHS, bool addition = true> __forceinline static package add_units_partial_constexpr(package lhs, package rhs) {
             if (unary_arithmetic_okay_constexpr<LHS, RHS>()) {
                 (void)confirm_unary_arithmetic_constexpr<LHS, RHS>();
@@ -983,7 +950,7 @@ namespace GL {
         };
 
     public:
-        __forceinline package load() const {
+        constexpr package load() const {
             return packed;
         };
     protected:
@@ -1012,7 +979,7 @@ namespace GL {
 
     public:
         // explicit value(package const& from) : packed(from) {};
-        explicit value(package&& from) : packed(std::forward<package>(from)) {};
+        constexpr explicit value(package from) : packed(from) {};
         constexpr explicit value(uint32_t unit_hash, float v) : packed{ package::bitset2{ unit_hash, v } } {};
     protected:
         void TrySetTo(value const& RHS) {
@@ -1088,6 +1055,44 @@ namespace GL {
                 });
             }
         };
+        
+        template <typename To, typename From> static constexpr GL::value::package ConstructPackage(GL::value::package rhs) {
+            if constexpr (std::is_same_v<GL::value, From>) {
+                GL::value::package lhs = To::unique_pkg();
+                if (is_scalar(lhs) || identical_units(lhs, rhs)) {
+                    return GL::value::package(rhs.m_n64);
+                }
+                else if (is_scalar(rhs)) {
+                    return GL::value::package(GL::value::package::bitset2{ To::unit_hash, rhs.m_bits.val });
+                }
+                else if (same_si_units(lhs, rhs)) {
+                    auto& rhs_impl = impl(rhs);
+                    return GL::value::package(GL::value::package::bitset2{ To::unit_hash, static_cast<float>((((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) / To::conversion_ratio) - To::conversion_translation) });
+                }
+                else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
+                    auto& A1 = abbreviation(lhs);
+                    auto& A2 = abbreviation(rhs);
+                    auto err_str = GL::string("Construction(...) failed due to incompatible non-scalar value: '" + A1 + "' and '" + A2 + "'").to_string();
+                    throw std::runtime_error(err_str);
+                }
+            }
+            else {
+                // precompiled derived types, e.g. foot, meter, etc.
+                if constexpr (is_scalar_constexpr<To>() || identical_units_constexpr<To, From>()) {
+                    return GL::value::package(rhs.m_n64);
+                }
+                else if constexpr (is_scalar_constexpr<From>()) {
+                    return GL::value::package( GL::value::package::bitset2{ To::unit_hash, rhs.m_bits2.val } );
+                }
+                else if constexpr (same_si_units_constexpr<To, From>()) {
+                    return GL::value::package(GL::value::package::bitset2{ To::unit_hash, rhs.m_bits2.val * (float)(From::conversion_ratio / To::conversion_ratio) + (float)(((From::conversion_ratio / To::conversion_ratio) * From::conversion_translation) - To::conversion_translation) });
+                }
+                else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
+                    static_assert(false, "Construction(...) failed due to incompatible non-scalar value");
+                }
+            }
+        };
+
         template <typename To, typename From> static void ConstructorSetTo(To& LHS, From const& RHS) {
             if constexpr (std::is_same_v<GL::value, From>) {
                 auto rhs = RHS.load();
@@ -1206,7 +1211,7 @@ namespace GL {
         value operator-() const {
             auto t = load();
             t.m_bits.val *= -1;
-            return value(std::move(t));
+            return value(t);
         };
         value& operator+=(value const& rhs) {
             atomic_add_or_sub([](float& lhs, float const& rhs) {
@@ -1337,14 +1342,14 @@ namespace GL {
             auto pkg = this->load();
             pkg.m_bits.val = std::pow(pkg.m_bits.val, other.m_bits.val);
 
-            return value(std::move(pkg));
+            return value(pkg);
         };
         // pow(0.5)
         value sqrt() const {
             value::package copy = this->packed;
             if (copy.m_bits2.unit_hash == 0) {
                 copy.m_bits.val = std::pow(copy.m_bits.val, 0.5f);
-                return value(std::move(copy));
+                return value(copy);
             }
             else {
                 return value(multiply_units(std::move(copy), 0.5f));
@@ -1355,7 +1360,7 @@ namespace GL {
             value::package copy = this->packed;
             if (copy.m_bits2.unit_hash == 0) {
                 copy.m_bits.val = 1.0f / std::pow(copy.m_bits.val, 0.5f);
-                return value(std::move(copy));
+                return value(copy);
             }
             else {
                 return 1.0f / value(multiply_units(std::move(copy), 0.5f));
@@ -1517,14 +1522,14 @@ namespace GL {
             auto min_bound_copy = value::cast(min_bound.packed, this_copy);
             auto max_bound_copy = value::cast(max_bound.packed, this_copy);
             this_copy.m_bits.val = value::fwrap(this_copy.m_bits.val, min_bound_copy.m_bits.val, max_bound_copy.m_bits.val);
-            return value(std::move(this_copy));
+            return value(this_copy);
         };
         // returns the result of a linear transition from this value to the RHS value, based on the provided ratio (0 = 100% start, 1 = 100% end)
         value lerp(value const& to, float zero_to_one_ratio) const {
             auto this_copy = this->packed;
             auto to_copy = value::cast(to.packed, this_copy);
             this_copy.m_bits.val = std::fma(1.0f - zero_to_one_ratio, this_copy.m_bits.val, zero_to_one_ratio * to_copy.m_bits.val);
-            return value(std::move(this_copy));
+            return value(this_copy);
         };
 
 #ifdef DECL_UNIT_LITERALS 
@@ -1904,7 +1909,8 @@ template<typename LHS, typename RHS, bool multiplication = true> using PredictTy
 
 #define DerivedUnitType(type, category, abbreviation, Ratio, Translation) \
     class type final : public value { \
-    private: \
+    friend class value; \
+    protected: \
         static package unique_pkg(); \
 	public: \
         typedef GL::value::Categories::category _category; \
@@ -1915,31 +1921,16 @@ template<typename LHS, typename RHS, bool multiplication = true> using PredictTy
         constexpr static uint16_t base_hash{ value::si_unit::calc_si_hash(_category::unitType_m[0], _category::unitType_m[1], _category::unitType_m[2], _category::unitType_m[3], _category::unitType_m[4], _category::unitType_m[5]) }; \
         constexpr static uint16_t impl_hash{ GL::calc_impl_hash_2(conversion_ratio) }; \
         constexpr static uint32_t unit_hash{ value::calculate_unit_hash(base_hash, impl_hash) }; \
-        constexpr explicit type(long double V) noexcept : value(unit_hash, (float)V) {}; \
-        constexpr explicit type(unsigned long long V) noexcept : value(unit_hash, (float)V) {}; \
+        constexpr type(long double const& V) noexcept : value(unit_hash, (float)V) {}; \
         type() noexcept : value(unique_pkg()) {}; \
-        explicit type(package&& from) : value(std::forward<package>(from)) {}; \
-        type(const type& rhs) noexcept : value(unique_pkg()) { GL::value::ConstructorSetTo<type, type>(*this, rhs); }; \
-        type(type&& rhs) noexcept : value(unique_pkg()) { GL::value::ConstructorSetTo<type, type>(*this, std::forward<type>(rhs)); }; \
+        constexpr explicit type(package from) noexcept : value(from.m_bits2.unit_hash, from.m_bits2.val) {}; \
+        constexpr type(type const& rhs) noexcept : value(rhs.load()) {}; \
         type& operator=(const type& rhs) noexcept { GL::value::TrySetTo<type, type>(*this, rhs); return *this; }; \
         type& operator=(type&& rhs) noexcept { GL::value::TrySetTo<type, type>(*this, std::forward<type>(rhs)); return *this; }; \
         ~type() = default; \
-        template<typename T, typename = std::enable_if_t<!std::is_same_v<type, std::decay_t<T>> && !std::is_same_v<long double, std::decay_t<T>> && !std::is_same_v<unsigned long long, std::decay_t<T>>>> type(const T& rhs) noexcept : value(unique_pkg()) { \
-            if constexpr (std::is_base_of_v<GL::value, T>) GL::value::ConstructorSetTo<type, T>(*this, rhs); \
-            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
-            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(rhs); \
-            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
-            else packed.m_bits2.val = static_cast<float>(rhs); \
-        }; \
-        template<typename T, typename = std::enable_if_t<!std::is_same_v<type, std::decay_t<T>> && !std::is_same_v<long double, std::decay_t<T>> && !std::is_same_v<unsigned long long, std::decay_t<T>>>> type(T&& rhs) noexcept : value(unique_pkg()) { \
-            if constexpr (std::is_base_of_v<GL::value, T>) GL::value::ConstructorSetTo<type, T>(*this, std::forward<T>(rhs)); \
-            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
-            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
-            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
-            else packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
-        }; \
-        template<typename T> GL::PredictType_CompoundUnit_t<type, T, true> operator*(T const& rhs) const; \
-        template<typename T> GL::PredictType_CompoundUnit_t<type, T, false> operator/(T const& rhs) const; \
+        template<typename T, typename = std::enable_if_t<!std::is_same_v<type, std::decay_t<T>> && !std::is_arithmetic_v<std::decay_t<T>>>> constexpr type(const T& rhs) noexcept : value(GL::value::ConstructPackage<type, T>(rhs.load())) {}; \
+        template<typename T> constexpr GL::PredictType_CompoundUnit_t<type, T, true> operator*(T const& rhs) const; \
+        template<typename T> constexpr GL::PredictType_CompoundUnit_t<type, T, false> operator/(T const& rhs) const; \
         template<typename T> type operator+(T const& rhs) const; \
         template<typename T> type operator-(T const& rhs) const; \
         type operator-() const; \
@@ -1952,7 +1943,8 @@ template<typename LHS, typename RHS, bool multiplication = true> using PredictTy
 	};
 #define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, prefix, p_abbreviation) \
     class prefix ## type final : public value { \
-    private: \
+    friend class value; \
+    protected: \
         static package unique_pkg(); \
 	public: \
         typedef GL::value::Categories::category _category; \
@@ -1963,31 +1955,16 @@ template<typename LHS, typename RHS, bool multiplication = true> using PredictTy
         constexpr static uint16_t base_hash{ value::si_unit::calc_si_hash(_category::unitType_m[0], _category::unitType_m[1], _category::unitType_m[2], _category::unitType_m[3], _category::unitType_m[4], _category::unitType_m[5]) }; \
         constexpr static uint16_t impl_hash{ GL::calc_impl_hash_2(conversion_ratio) }; \
         constexpr static uint32_t unit_hash{ value::calculate_unit_hash(base_hash, impl_hash) }; \
-        constexpr explicit prefix ## type(long double V) noexcept : value(unit_hash, (float)V) {}; \
-        constexpr explicit prefix ## type(unsigned long long V) noexcept : value(unit_hash, (float)V) {}; \
+        constexpr prefix ## type(long double V) noexcept : value(unit_hash, (float)V) {}; \
         prefix ## type() noexcept : value(unique_pkg()) {}; \
-        explicit prefix ## type(package&& from) : value(std::forward<package>(from)) {}; \
-        prefix ## type(const prefix ## type& rhs) noexcept : value(unique_pkg()) { GL::value::ConstructorSetTo<prefix ## type, prefix ## type>(*this, rhs); }; \
-        prefix ## type(prefix ## type&& rhs) noexcept : value(unique_pkg()) { GL::value::ConstructorSetTo<prefix ## type, prefix ## type>(*this, std::forward<prefix ## type>(rhs)); }; \
+        constexpr explicit prefix ## type(package from) noexcept : value(from.m_bits2.unit_hash, from.m_bits2.val) {}; \
+        constexpr prefix ## type(prefix ## type const& rhs) noexcept : value(rhs.load()) {}; \
         prefix ## type& operator=(const prefix ## type& rhs) noexcept { GL::value::TrySetTo<prefix ## type, prefix ## type>(*this, rhs); return *this; }; \
         prefix ## type& operator=(prefix ## type&& rhs) noexcept { GL::value::TrySetTo<prefix ## type, prefix ## type>(*this, std::forward<prefix ## type>(rhs)); return *this; }; \
         ~prefix ## type() = default; \
-        template<typename T, typename = std::enable_if_t<!std::is_same_v<prefix ## type, std::decay_t<T>> && !std::is_same_v<long double, std::decay_t<T>> && !std::is_same_v<unsigned long long, std::decay_t<T>>>> prefix ## type(const T& rhs) noexcept : value(unique_pkg()) { \
-            if constexpr (std::is_base_of_v<GL::value, T>) GL::value::ConstructorSetTo<prefix ## type, T>(*this, rhs); \
-            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
-            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(rhs); \
-            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(rhs); \
-            else packed.m_bits2.val = static_cast<float>(rhs); \
-        }; \
-        template<typename T, typename = std::enable_if_t<!std::is_same_v<prefix ## type, std::decay_t<T>> && !std::is_same_v<long double, std::decay_t<T>> && !std::is_same_v<unsigned long long, std::decay_t<T>>>> prefix ## type(T&& rhs) noexcept : value(unique_pkg()) { \
-            if constexpr (std::is_base_of_v<GL::value, T>) GL::value::ConstructorSetTo<prefix ## type, T>(*this, std::forward<T>(rhs)); \
-            else if constexpr (std::is_integral_v<T> && !std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
-            else if constexpr (std::is_floating_point_v<T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
-            else if constexpr (std::is_same_v<bool, T>) packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
-            else packed.m_bits2.val = static_cast<float>(std::forward<T>(rhs)); \
-        }; \
-        template<typename T> GL::PredictType_CompoundUnit_t<prefix ## type, T, true> operator*(T const& rhs) const; \
-        template<typename T> GL::PredictType_CompoundUnit_t<prefix ## type, T, false> operator/(T const& rhs) const; \
+        template<typename T, typename = std::enable_if_t<!std::is_same_v<prefix ## type, std::decay_t<T>> && !std::is_arithmetic_v<std::decay_t<T>>>> constexpr prefix ## type(const T& rhs) noexcept : value(GL::value::ConstructPackage<prefix ## type, T>(rhs.load())) {}; \
+        template<typename T> constexpr GL::PredictType_CompoundUnit_t<prefix ## type, T, true> operator*(T const& rhs) const; \
+        template<typename T> constexpr GL::PredictType_CompoundUnit_t<prefix ## type, T, false> operator/(T const& rhs) const; \
         template<typename T> prefix ## type operator+(T const& rhs) const; \
         template<typename T> prefix ## type operator-(T const& rhs) const; \
         prefix ## type operator-() const; \
@@ -2003,23 +1980,20 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
 #undef DerivedUnitType
 
 template <typename LHS, typename RHS, bool multiplication> 
-static __forceinline value::package value::compound_units_partial_constexpr(value::package lhs, value::package rhs) {
-    using output_type = GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>;
+static __forceinline constexpr value::package value::compound_units_partial_constexpr(value::package lhs, value::package rhs) {
     if constexpr (is_scalar_constexpr<RHS>()) {
         if constexpr (multiplication) {
-            lhs.m_bits.val *= rhs.m_bits.val;
-            return std::move(lhs);
+            return value::package(value::package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val * rhs.m_bits2.val });
         }
         else {
-            lhs.m_bits.val /= rhs.m_bits.val;
-            return std::move(lhs);
+            return value::package(value::package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val / rhs.m_bits2.val });
         }
     }
     else {
         using rhs_cat = typename RHS::_category;
         using lhs_cat = typename LHS::_category;
         if constexpr (multiplication) {
-            if constexpr (std::is_same_v<GL::value, output_type>) {
+            if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>>) {
                 static impl_unit* _impl_unit{ nullptr };
                 if (_impl_unit == nullptr) {
                     _impl_unit = (+[]() -> impl_unit* {
@@ -2055,14 +2029,11 @@ static __forceinline value::package value::compound_units_partial_constexpr(valu
                 return out;
             } 
             else {
-                package out;
-                out.m_bits2.unit_hash = output_type::unit_hash;
-                out.m_bits2.val = static_cast<float>(((((static_cast<double>(lhs.m_bits2.val) + LHS::conversion_translation) * LHS::conversion_ratio) * ((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio)) / output_type::conversion_ratio) - output_type::conversion_translation);
-                return out;
+                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val) + LHS::conversion_translation) * LHS::conversion_ratio) * ((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio)) / GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_ratio) - GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_translation) });
             }
         }
         else {
-            if constexpr (std::is_same_v<GL::value, output_type>) {
+            if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>>) {
                 static impl_unit* _impl_unit{ nullptr };
                 if (_impl_unit == nullptr) {
                     _impl_unit = (+[]() -> impl_unit* {
@@ -2097,17 +2068,14 @@ static __forceinline value::package value::compound_units_partial_constexpr(valu
                 return out;
             }
             else {
-                package out;
-                out.m_bits2.unit_hash = output_type::unit_hash;
-                out.m_bits2.val = static_cast<float>(((((static_cast<double>(lhs.m_bits2.val) + LHS::conversion_translation) * LHS::conversion_ratio) / ((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio)) / output_type::conversion_ratio) - output_type::conversion_translation);
-                return out;
+                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val) + LHS::conversion_translation) * LHS::conversion_ratio) / ((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio)) / GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_ratio) - GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_translation) });
             }
         }
     }
 };
 
 #define DerivedUnitType(type, category, abbreviation, Ratio, Translation) \
-    template<typename T> __forceinline GL::PredictType_CompoundUnit_t<type, T, true> type::operator*(T const& rhs) const { \
+    template<typename T> __forceinline constexpr GL::PredictType_CompoundUnit_t<type, T, true> type::operator*(T const& rhs) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
             if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<type, T, true>>) { \
                  return value(compound_units_partial_constexpr< type, T, true >(this->load(), rhs.load())); \
@@ -2120,13 +2088,13 @@ static __forceinline value::package value::compound_units_partial_constexpr(valu
         } \
         else { \
             if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<type, GL::scalar, true>>) { \
-                 return value(compound_units_partial_constexpr< type, GL::scalar, true >(this->load(), GL::scalar(rhs).load())); \
+                 return value(compound_units_partial_constexpr< type, GL::scalar, true >(this->load(), GL::scalar((long double)(float)rhs).load())); \
             } else { \
-                 return GL::PredictType_CompoundUnit_t<type, GL::scalar, true>(compound_units_partial_constexpr< type, GL::scalar, true >(this->load(), GL::scalar(rhs).load())); \
+                 return GL::PredictType_CompoundUnit_t<type, GL::scalar, true>(compound_units_partial_constexpr< type, GL::scalar, true >(this->load(), GL::scalar((long double)(float)rhs).load())); \
             } \
         } \
     }; \
-    template<typename T> __forceinline GL::PredictType_CompoundUnit_t<type, T, false> type::operator/(T const& rhs) const { \
+    template<typename T> __forceinline constexpr GL::PredictType_CompoundUnit_t<type, T, false> type::operator/(T const& rhs) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
             if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<type, T, false>>) { \
                  return value(compound_units_partial_constexpr< type, T, false >(this->load(), rhs.load())); \
@@ -2139,9 +2107,9 @@ static __forceinline value::package value::compound_units_partial_constexpr(valu
         } \
         else { \
             if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<type, GL::scalar, false>>) { \
-                 return value(compound_units_partial_constexpr< type, GL::scalar, false >(this->load(), GL::scalar(rhs).load())); \
+                 return value(compound_units_partial_constexpr< type, GL::scalar, false >(this->load(), GL::scalar((long double)(float)rhs).load())); \
             } else { \
-                 return GL::PredictType_CompoundUnit_t<type, GL::scalar, false>(compound_units_partial_constexpr< type, GL::scalar, false >(this->load(), GL::scalar(rhs).load())); \
+                 return GL::PredictType_CompoundUnit_t<type, GL::scalar, false>(compound_units_partial_constexpr< type, GL::scalar, false >(this->load(), GL::scalar((long double)(float)rhs).load())); \
             } \
         } \
     }; \
@@ -2168,7 +2136,7 @@ static __forceinline value::package value::compound_units_partial_constexpr(valu
         } \
     }; \
     __forceinline type type::operator-() const { \
-        auto t = this->load(); t.m_bits.val *= -1; return type(std::move(t)); \
+        auto t = this->load(); t.m_bits.val *= -1; return type(t); \
     }; \
     template<typename T> __forceinline bool type::operator==(T const& V) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
@@ -2222,7 +2190,7 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
 	    static constexpr bool is_signed = std::numeric_limits<float>::is_signed; }; \
     }; namespace GL{ namespace literals { \
 	        __forceinline static constexpr auto operator""_ ## abbreviation (long double d) { return GL::type(d); } \
-	        __forceinline static constexpr auto operator""_ ## abbreviation (unsigned long long d) { return GL::type(d); } \
+	        __forceinline static constexpr auto operator""_ ## abbreviation (unsigned long long d) { return GL::type((long double)d); } \
     } };
 
 #define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, prefix, p_abbreviation) \
@@ -2254,8 +2222,8 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
     namespace GL {
         class constants {
         private:
-            static constexpr float _pi = 3.141592653589793238462643383279502884197169399375105820974944f;
-            static constexpr float _pi_over_2 = _pi / 2.0f;
+            static constexpr long double _pi = 3.141592653589793238462643383279502884197169399375105820974944l;
+            static constexpr long double _pi_over_2 = _pi / 2.0l;
             //static constexpr inline double pow(double x, unsigned long long y) noexcept {
             //    return y == 0 ? 1.0 : x * pow(x, y - 1);
             //};
@@ -2268,47 +2236,47 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
 
         public:
             /* PI (equal to 180 degrees) */
-            static GL::radian
+            static constexpr GL::radian
                 PI() {
                 return _pi;
             };
 
             /* equal to 90 degrees */
-            static GL::radian
+            static constexpr GL::radian
                 half_pi() {
                 return _pi_over_2;
             };
 
             /* speed of light in a vacuum (m/s) */
-            static GL::meters_per_second
+            static constexpr GL::meters_per_second
                 c() {
-                return GL::value(299792458.0f);
+                return 299792458.0l;
             };
 
             /* ( m^3 / (kg * s^2) ) */
-            static GL::value
+            static auto
                 G() {
                 using namespace literals;
                 return 6.67408e-11_cu_m / (1_kg * 1_s * 1_s);
             };
 
             /* acceleration due to gravity ( m/s^2 ) */
-            static GL::meters_per_second_squared
+            static constexpr GL::meters_per_second_squared
                 g() {
-                return GL::value(9.8067f);
+                return 9.8067l;
             };
 
             /* density of water ( kg/m^3 ) */
-            static GL::kilograms_per_cubic_meter
+            static constexpr GL::kilograms_per_cubic_meter
                 d() {
-                return GL::value(998.57f);
+                return 998.57l;
             };
 
             // Kinematic viscosity of water @ 20 deg C (sq ft/sec)
-            static GL::value
+            static constexpr auto
                 viscosity() {
                 using namespace literals;
-                return 1.1E-5_sq_ft / 1_s; 
+                return 1.1E-5_sq_ft / 1_s;
             };
         };
 
@@ -2317,21 +2285,21 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
             if (copied.m_bits.si_unit == 0) {
                 throw std::runtime_error(GL::string("Provided type ('" + abbreviation(copied) + "') must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type").to_string());
             }
-            return std::sin(GL::radian(GL::value(std::move(copied))).operator float());
+            return std::sin(GL::radian(GL::value(copied)).operator float());
         };
         __forceinline GL::value value::cos() const {
             value::package copied = this->packed;
             if (copied.m_bits.si_unit == 0) {
                 throw std::runtime_error(GL::string("Provided type ('" + abbreviation(copied) + "') must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type").to_string());
             }
-            return std::cos(GL::radian(GL::value(std::move(copied))).operator float());
+            return std::cos(GL::radian(GL::value(copied)).operator float());
         };
         __forceinline GL::value value::tan() const {
             value::package copied = this->packed;
             if (copied.m_bits.si_unit == 0) {
                 throw std::runtime_error(GL::string("Provided type ('" + abbreviation(copied) + "') must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type").to_string());
             }
-            return std::tan(GL::radian(GL::value(std::move(copied))).operator float());
+            return std::tan(GL::radian(GL::value(copied)).operator float());
         };
         __forceinline GL::radian value::asin() const {
             package copied = this->packed;

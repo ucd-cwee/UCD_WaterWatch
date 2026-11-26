@@ -255,11 +255,30 @@ namespace GL {
 };
 
 #include "../GpuProgramming/matrix.h"
-/*
+///*
 using namespace GL::literals;
-static constexpr auto XYZ = 10.03_ac;
-static constexpr auto XYZ = 10.03_n;
-*/
+static constexpr auto XYZ = 10.0_ac;
+static constexpr auto XYZA = XYZ * 10;
+static constexpr auto AABC = GL::meter(GL::constants::c() * 1_yr);
+static constexpr auto ABBC = GL::mile(GL::constants::c() * 1_yr);
+
+//static constexpr auto a1 = GL::value::si_unit::calc_si_hash(GL::joule::_category::unitType_m[0], GL::joule::_category::unitType_m[1], GL::joule::_category::unitType_m[2], GL::joule::_category::unitType_m[3], GL::joule::_category::unitType_m[4], GL::joule::_category::unitType_m[5]);
+//static constexpr auto a2 = GL::value::si_unit::calc_si_hash(GL::slug::_category::unitType_m[0], GL::slug::_category::unitType_m[1], GL::slug::_category::unitType_m[2], GL::slug::_category::unitType_m[3], GL::slug::_category::unitType_m[4], GL::slug::_category::unitType_m[5]);
+
+//GL::joule::_category::unitType_m; GL::joule::base_hash; GL::joule::unit_hash;
+//GL::slug::_category::unitType_m; GL::slug::base_hash; GL::slug::unit_hash;
+//GL::slugs_per_cubic_foot::_category::unitType_m; GL::slugs_per_cubic_foot::base_hash; GL::slugs_per_cubic_foot::unit_hash;
+//GL::cubic_foot::_category::unitType_m; GL::cubic_foot::base_hash; GL::cubic_foot::unit_hash;
+//
+//static constexpr auto ABBD_target = 1_slug_per_cu_ft * 1_cu_ft;
+//static constexpr auto ABBD = 1_slug_per_cu_ft * (1_IMGH * 1_hr);
+
+static constexpr auto GPMperCFS = 1.0_n / (1_gpm / 1_cfs);
+static constexpr auto PSIperFT = 1.0_n / (1_psi / 1_ft_water);
+
+// static constexpr auto XYZW = std::is_arithmetic_v<GL::acre>;
+
+//*/
 // static constexpr auto xyz = GL::value::is_scalar_constexpr<GL::scalar>();
 
 int main() {
@@ -307,6 +326,8 @@ int main() {
         using namespace GL::literals;
         std::cout << 10_n << std::endl;        
         std::cout << 10_ft * 10.0l << std::endl;
+        std::cout << 10_ft * 10ull << std::endl;
+        std::cout << 10_ft * 10 << std::endl;
         std::cout << 10_ft * 10.0_n << std::endl;
         std::cout << 10_n * 10.0_ft << std::endl;
         std::cout << 10_ft << std::endl;
@@ -325,21 +346,18 @@ int main() {
         //    return LHS * RHS;
         //}, LHS, RHS).get() != GL::acre_foot(200)) std::cout << "MATH AINT MATHIN #1\n";
         auto t0 = GL::clock::ns();
-        if (GL::parallel::async(0, 1/*'000'000*//*'000*/, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
-            //std::cout << i << std::endl;
-            //switch (i % 3) {
-            //case 0:
+        if (GL::parallel::async(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            switch (i % 3) {
+            case 1:
+                return GL::meter(LHS) * RHS;
+            case 2:
+                return GL::meter(LHS) * GL::square_foot(RHS);
+            default:
                 return LHS * RHS;
-            //case 1:
-            //    return GL::meter(LHS) * RHS;
-            //case 2:
-            //    return GL::meter(LHS) * GL::square_foot(RHS);
-            //default:
-                //return GL::acre_foot(0);
-            //}                
+            }                
         }, LHS, RHS).get() != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
         auto t1 = GL::clock::ns();
-        std::cout << GL::second(GL::nanosecond(t1) - GL::nanosecond(t0)) << std::endl;
+        std::cout << GL::second(GL::nanosecond((long double)t1) - GL::nanosecond((long double)t0)) << std::endl;
 
         return 0;
 
