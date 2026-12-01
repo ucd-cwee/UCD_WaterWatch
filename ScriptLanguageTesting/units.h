@@ -198,6 +198,7 @@ namespace GL {
             class fillrate {    public: static constexpr std::array<double, 6> unitType_m{ 0, 1,-1, 0, 0, 0 }; }; // derived unit
             class flowrate {    public: static constexpr std::array<double, 6> unitType_m{ 3, 0,-1, 0, 0, 0 }; }; // derived unit
             class density {     public: static constexpr std::array<double, 6> unitType_m{-3, 1, 0, 0, 0, 0 }; }; // derived unit
+            class viscosity {   public: static constexpr std::array<double, 6> unitType_m{ 2, 0,-1, 0, 0, 0 }; }; // derived unit
         };
         union package {
         public:
@@ -275,6 +276,12 @@ namespace GL {
             si_unit& operator=(si_unit&&) noexcept { return *this; };
             ~si_unit() = default;
 #if 1
+            static constexpr uint64_t scalar_si_hash = ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0xbf58476d1ce4e5b9ULL) ^
+                ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0x94d049bb133111ebULL) ^
+                ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0xd6e8feb86659fd93ULL) ^
+                ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0xa0761d6478bd642fULL) ^
+                ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0xe7037ed1a0b428dbULL) ^
+                ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0x8ebc6af09c88c6e3ULL);
             static constexpr uint16_t calc_si_hash(
                 double meters, double kilograms, double seconds,
                 double amperes, double celsius, double radians) noexcept
@@ -285,24 +292,38 @@ namespace GL {
                     ((double_to_bits_cxx17(amperes) + 0x9e3779b9) * 0xa0761d6478bd642fULL) ^
                     ((double_to_bits_cxx17(celsius) + 0x9e3779b9) * 0xe7037ed1a0b428dbULL) ^
                     ((double_to_bits_cxx17(radians) + 0x9e3779b9) * 0x8ebc6af09c88c6e3ULL);
-                return static_cast<uint16_t>(h >> 48);
+                return scalar_si_hash == h ? 0 : static_cast<uint16_t>(h >> 48);
             };
 #else
-            static uint16_t calc_si_hash(double meters, double kilograms, double seconds, double amperes, double celsius, double radians) {
-                if ((meters == 0) && (kilograms == 0) && (seconds == 0) && (amperes == 0) && (celsius == 0) && (radians == 0)) {
-                    return 0;
-                }
-                else {
-                    size_t out = 0;
-                    out ^= *(uint64_t*)(void*)(&meters) + 0x9e3779b9 + (out << 6) + (out >> 2);
-                    out ^= *(uint64_t*)(void*)(&kilograms) + 0x9e3779b9 + (out << 6) + (out >> 2);
-                    out ^= *(uint64_t*)(void*)(&seconds) + 0x9e3779b9 + (out << 6) + (out >> 2);
-                    out ^= *(uint64_t*)(void*)(&amperes) + 0x9e3779b9 + (out << 6) + (out >> 2);
-                    out ^= *(uint64_t*)(void*)(&celsius) + 0x9e3779b9 + (out << 6) + (out >> 2);
-                    out ^= *(uint64_t*)(void*)(&radians) + 0x9e3779b9 + (out << 6) + (out >> 2);
-                    return static_cast<uint16_t>(out % std::numeric_limits<uint16_t>::max());
-                }
+            static constexpr uint16_t calc_si_hash(
+                double meters, double kilograms, double seconds,
+                double amperes, double celsius, double radians) noexcept
+            {
+                bool exit_early = (double_to_bits_cxx17(meters) | double_to_bits_cxx17(kilograms) | double_to_bits_cxx17(seconds) | double_to_bits_cxx17(amperes) | double_to_bits_cxx17(celsius) | double_to_bits_cxx17(radians)) == 0;
+                size_t h1 = 0 ^ (double_to_bits_cxx17(meters) + 0x9e3779b9);
+                size_t h2 = h1 ^ (double_to_bits_cxx17(kilograms) + 0x9e3779b9 + (h1 << 6) + (h1 >> 2));
+                size_t h3 = h2 ^ (double_to_bits_cxx17(seconds) + 0x9e3779b9 + (h2 << 6) + (h2 >> 2));
+                size_t h4 = h3 ^ (double_to_bits_cxx17(amperes) + 0x9e3779b9 + (h3 << 6) + (h3 >> 2));
+                size_t h5 = h4 ^ (double_to_bits_cxx17(celsius) + 0x9e3779b9 + (h4 << 6) + (h4 >> 2));
+                size_t h6 = h5 ^ (double_to_bits_cxx17(radians) + 0x9e3779b9 + (h5 << 6) + (h5 >> 2));
+                return exit_early ? 0 : static_cast<uint16_t>(h6 >> 48);
             };
+
+            //static uint16_t calc_si_hash(double meters, double kilograms, double seconds, double amperes, double celsius, double radians) {
+            //    if ((meters == 0) && (kilograms == 0) && (seconds == 0) && (amperes == 0) && (celsius == 0) && (radians == 0)) {
+            //        return 0;
+            //    }
+            //    else {
+            //        size_t out = 0;
+            //        out ^= *(uint64_t*)(void*)(&meters) + 0x9e3779b9 + (out << 6) + (out >> 2);
+            //        out ^= *(uint64_t*)(void*)(&kilograms) + 0x9e3779b9 + (out << 6) + (out >> 2);
+            //        out ^= *(uint64_t*)(void*)(&seconds) + 0x9e3779b9 + (out << 6) + (out >> 2);
+            //        out ^= *(uint64_t*)(void*)(&amperes) + 0x9e3779b9 + (out << 6) + (out >> 2);
+            //        out ^= *(uint64_t*)(void*)(&celsius) + 0x9e3779b9 + (out << 6) + (out >> 2);
+            //        out ^= *(uint64_t*)(void*)(&radians) + 0x9e3779b9 + (out << 6) + (out >> 2);
+            //        return static_cast<uint16_t>(out % std::numeric_limits<uint16_t>::max());
+            //    }
+            //};
 #endif
             static uint16_t calc_impl_hash(double ratio) {
                 return calc_impl_hash_2(ratio);
@@ -475,7 +496,13 @@ namespace GL {
         template <typename T> static constexpr bool is_scalar_constexpr() {
             if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>) {
                 using cat = typename T::_category;
-                return ((cat::unitType_m[0] + cat::unitType_m[1] + cat::unitType_m[2] + cat::unitType_m[3] + cat::unitType_m[4] + cat::unitType_m[5]) == 0.0);
+                if constexpr (cat::unitType_m[0] != 0) return false;
+                else if constexpr (cat::unitType_m[1] != 0) return false;
+                else if constexpr (cat::unitType_m[2] != 0) return false;
+                else if constexpr (cat::unitType_m[3] != 0) return false;
+                else if constexpr (cat::unitType_m[4] != 0) return false;
+                else if constexpr (cat::unitType_m[5] != 0) return false;
+                else return true;
             }
             else if constexpr (std::is_same_v<GL::value, T>) {
                 return false;
@@ -527,14 +554,8 @@ namespace GL {
             }
             return true;
         };
-
-    protected:
-        // return true if the type is a scalar.
-        static bool is_scalar(package const& pkg) {
-            return pkg.m_bits.si_unit == 0;
-        };
         // Cast a unit value to a similar type. E.g. foot to meter, gallon to cubic foot, inch to scalar, or scalar to inch. Inch to gallon would throw an exception.
-        template <typename From, typename To> static package cast_partial_constexpr(package from) {
+        template <typename From, typename To> static constexpr package cast_partial_constexpr(package from) {
             if constexpr (is_scalar_constexpr<To>()) {
                 return package(package::bitset2{ (uint32_t)0, from.m_bits2.val });
             }
@@ -542,14 +563,19 @@ namespace GL {
                 return package(package::bitset2{ To::unit_hash, from.m_bits2.val });
             }
             else if constexpr (identical_units_constexpr<From, To>()) {
-                return package(from.m_n64);
+                return package(from);
             }
             else if constexpr (same_si_units_constexpr<From, To>()) {      
-                return package(package::bitset2{ To::unit_hash, static_cast<float>((((static_cast<double>(from.m_bits.val) + From::conversion_translation) * From::conversion_ratio) / To::conversion_ratio) - To::conversion_translation) });
+                return package(package::bitset2{ To::unit_hash, static_cast<float>((((static_cast<double>(from.m_bits2.val) + From::conversion_translation) * From::conversion_ratio) / To::conversion_ratio) - To::conversion_translation) });
             }
             else {
                 static_assert(false, "Normal arithmetic failed due to incompatible non-scalar value");
             }
+        };
+    protected:
+        // return true if the type is a scalar.
+        static bool is_scalar(package const& pkg) {
+            return pkg.m_bits.si_unit == 0;
         };
         // Cast a unit value to a similar type. E.g. foot to meter, gallon to cubic foot, inch to scalar, or scalar to inch. Inch to gallon would throw an exception.
         static package cast(package from, package const& to) {
@@ -732,48 +758,34 @@ namespace GL {
                 return toDo(A.m_bits.val, V.m_bits.val);            
         };
         template <typename LHS, typename RHS, bool multiplication = true> static constexpr package compound_units_partial_constexpr(package lhs, package rhs);
-        template <typename LHS, typename RHS, bool addition = true> __forceinline static package add_units_partial_constexpr(package lhs, package rhs) {
-            if (unary_arithmetic_okay_constexpr<LHS, RHS>()) {
+        template <typename LHS, typename RHS, bool addition = true> static constexpr package add_units_partial_constexpr(package lhs, package rhs) {
+            if constexpr (unary_arithmetic_okay_constexpr<LHS, RHS>()) {
                 (void)confirm_unary_arithmetic_constexpr<LHS, RHS>();
                 if constexpr (identical_units_constexpr<LHS, RHS>()) {
                     if constexpr (addition)
-                        lhs.m_bits2.val += rhs.m_bits2.val;
+                        return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + rhs.m_bits2.val });
                     else 
-                        lhs.m_bits2.val -= rhs.m_bits2.val;
-                    return lhs;
+                        return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - rhs.m_bits2.val });
                 }
                 else if constexpr (same_si_units_constexpr<LHS, RHS>()) {
                     if constexpr (addition)
-                        lhs.m_bits2.val += static_cast<float>((((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio) / LHS::conversion_ratio) - LHS::conversion_translation);
+                        return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + static_cast<float>((((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio) / LHS::conversion_ratio) - LHS::conversion_translation) });
                     else
-                        lhs.m_bits2.val -= static_cast<float>((((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio) / LHS::conversion_ratio) - LHS::conversion_translation);
-                    return lhs;
+                        return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - static_cast<float>((((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio) / LHS::conversion_ratio) - LHS::conversion_translation) });
                 }
                 else if constexpr (is_scalar_constexpr<RHS>()) {
                     if constexpr (addition)
-                        lhs.m_bits2.val += rhs.m_bits2.val;
+                        return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + rhs.m_bits2.val });
                     else
-                        lhs.m_bits2.val -= rhs.m_bits2.val;
-                    return lhs;
+                        return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - rhs.m_bits2.val });
                 }
                 else {
-                    rhs = cast_partial_constexpr<RHS, LHS>(rhs, lhs);
                     if constexpr (addition)
-                        lhs.m_bits2.val += rhs.m_bits2.val;
+                        return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + cast_partial_constexpr<RHS, LHS>(rhs, lhs).m_bits2.val });
                     else
-                        lhs.m_bits2.val -= rhs.m_bits2.val;
-                    return lhs;
+                        return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - cast_partial_constexpr<RHS, LHS>(rhs, lhs).m_bits2.val });
                 }
             }
-            //else if (unary_arithmetic_okay_constexpr<RHS, RHS>()) {
-            //    lhs = cast_partial_constexpr<LHS, RHS>(lhs, rhs);
-            //    (void)confirm_unary_arithmetic_constexpr<RHS, RHS>();
-            //    if constexpr (addition)
-            //        lhs.m_bits2.val += rhs.m_bits2.val;
-            //    else
-            //        lhs.m_bits2.val -= rhs.m_bits2.val;
-            //    return lhs;                
-            //}
             else {
                 (void)confirm_unary_arithmetic_constexpr<LHS, RHS>();
                 throw std::runtime_error("Critical error");
@@ -1059,10 +1071,10 @@ namespace GL {
         template <typename To, typename From> static constexpr GL::value::package ConstructPackage(GL::value::package rhs) {
             if constexpr (std::is_same_v<GL::value, From>) {
                 GL::value::package lhs = To::unique_pkg();
-                if (is_scalar(lhs) || identical_units(lhs, rhs)) {
-                    return GL::value::package(rhs.m_n64);
+                if (identical_units(lhs, rhs)) {
+                    return rhs;
                 }
-                else if (is_scalar(rhs)) {
+                else if (is_scalar(lhs) || is_scalar(rhs)) {
                     return GL::value::package(GL::value::package::bitset2{ To::unit_hash, rhs.m_bits.val });
                 }
                 else if (same_si_units(lhs, rhs)) {
@@ -1077,19 +1089,21 @@ namespace GL {
                 }
             }
             else {
-                // precompiled derived types, e.g. foot, meter, etc.
-                if constexpr (is_scalar_constexpr<To>() || identical_units_constexpr<To, From>()) {
-                    return GL::value::package(rhs.m_n64);
-                }
-                else if constexpr (is_scalar_constexpr<From>()) {
-                    return GL::value::package( GL::value::package::bitset2{ To::unit_hash, rhs.m_bits2.val } );
-                }
-                else if constexpr (same_si_units_constexpr<To, From>()) {
-                    return GL::value::package(GL::value::package::bitset2{ To::unit_hash, rhs.m_bits2.val * (float)(From::conversion_ratio / To::conversion_ratio) + (float)(((From::conversion_ratio / To::conversion_ratio) * From::conversion_translation) - To::conversion_translation) });
-                }
-                else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
-                    static_assert(false, "Construction(...) failed due to incompatible non-scalar value");
-                }
+                return cast_partial_constexpr<From, To>(rhs);
+
+                //// precompiled derived types, e.g. foot, meter, etc.
+                //if constexpr (is_scalar_constexpr<To>() || identical_units_constexpr<To, From>()) {
+                //    return GL::value::package(rhs);
+                //}
+                //else if constexpr (is_scalar_constexpr<From>()) {
+                //    return GL::value::package( GL::value::package::bitset2{ To::unit_hash, rhs.m_bits2.val } );
+                //}
+                //else if constexpr (same_si_units_constexpr<To, From>()) {
+                //    return GL::value::package(GL::value::package::bitset2{ To::unit_hash, rhs.m_bits2.val * (float)(From::conversion_ratio / To::conversion_ratio) + (float)(((From::conversion_ratio / To::conversion_ratio) * From::conversion_translation) - To::conversion_translation) });
+                //}
+                //else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
+                //    static_assert(false, "Construction(...) failed due to incompatible non-scalar value");
+                //}
             }
         };
 
@@ -1187,8 +1201,7 @@ namespace GL {
         };
 
         value& operator++() {
-            Update([](float init) -> float { return init + 1; });
-            return *this;
+            Update([](float init) -> float { return init + 1; }); return *this;
         };
         value& operator--() {
             Update([](float init) -> float { return init - 1; });
@@ -1581,12 +1594,12 @@ namespace GL {
 #define CalculateMetricPrefixV(metric) ((long double)std::metric::num / (long double)std::metric::den)
 #define DerivedUnitList \
     DerivedUnitType(scalar, dimensionless, n, 1.0, 0) \
-    DerivedUnitType(radian, angle, rad, 1.0, 0) \
     DerivedUnitTypeWithMetricPrefixes(meter, length, m, 1.0, 0) \
     DerivedUnitTypeWithMetricPrefixes(second, time, s, 1.0, 0) \
 	DerivedUnitTypeWithMetricPrefixes(gram, mass, g, 1.0 / 1000.0, 0) \
 	DerivedUnitTypeWithMetricPrefixes(ampere, current, A, 1.0, 0) \
 	DerivedUnitType(celsius, temperature, degC, 1.0, 0) \
+    DerivedUnitType(radian, angle, rad, 1.0, 0) \
     DerivedUnitType(kelvin, temperature, degK, 1.0, -273.15) \
     DerivedUnitType(fahrenheit, temperature, degF, 5.0 / 9.0, -32.0) \
 	DerivedUnitTypeWithMetricPrefixes(hertz, frequency, Hz, 1.0 / Conversion<second>(1.0), 0) \
@@ -1739,7 +1752,8 @@ namespace GL {
 	DerivedUnitType(pounds_per_cubic_foot, density, lb_per_cu_ft, Conversion<pound>(1.0) / Conversion<cubic_foot>(1.0), 0) \
 	DerivedUnitType(pounds_per_cubic_inch, density, lb_per_cu_in, Conversion<pound>(1.0) / Conversion<cubic_inch>(1.0), 0) \
 	DerivedUnitType(pounds_per_gallon, density, lb_per_gal, Conversion<pound>(1.0) / Conversion<gallon>(1.0), 0) \
-	DerivedUnitType(slugs_per_cubic_foot, density, slug_per_cu_ft, Conversion<slug>(1.0) / Conversion<cubic_foot>(1.0), 0)
+	DerivedUnitType(slugs_per_cubic_foot, density, slug_per_cu_ft, Conversion<slug>(1.0) / Conversion<cubic_foot>(1.0), 0) \
+    DerivedUnitType(square_meter_per_second, viscosity, sq_m_per_s, SQUARED(Conversion<meter>(1.0)) / Conversion<second>(1.0), 0)
 
 #define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio, Translation) \
     DerivedUnitType(type, category, abbreviation, ratio, Translation) \
@@ -1801,8 +1815,10 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
         DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, tera, T) \
         DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, peta, P)
 
-#define DerivedUnitType(type, category, abbreviation, Ratio, translation) if constexpr ((cached:: ## type ## ::conversion_ratio == desired_ratio) && (translation == 0.0) && (cached:: ## type ## ::base_hash == base_hash)) { return static_cast<typename cached:: ## type ## ::_paired_type*>(nullptr); }
-#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, prefix, p_abbreviation) DerivedUnitType(prefix ## type, category, p_abbreviation ## abbreviation, ratio, translation)
+#define DerivedUnitType(type, category, abbreviation, Ratio, translation) \
+        if constexpr ((cached:: ## type ## ::conversion_ratio == desired_ratio) && (translation == 0.0) && (cached:: ## type ## ::base_hash == base_hash)) { return static_cast<typename cached:: ## type ## ::_paired_type*>(nullptr); }
+#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, prefix, p_abbreviation) \
+        DerivedUnitType(prefix ## type, category, p_abbreviation ## abbreviation, ratio, translation)
 template<typename LHS, typename RHS, bool multiplication = true> static constexpr decltype(auto) PredictType_CompoundUnits_Exact() {
     if constexpr (std::is_same_v<RHS, GL::value> || std::is_same_v<LHS, GL::value>) return;
     else if constexpr (GL::value::is_scalar_constexpr<RHS>()) {
@@ -1841,9 +1857,14 @@ template<typename LHS, typename RHS, bool multiplication = true> static constexp
 };
 
 #undef DerivedUnitTypeWithMetricPrefixes
-#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio, Translation) DerivedUnitType(type, category, abbreviation, ratio, Translation)
+#define DerivedUnitTypeWithMetricPrefixes(type, category, abbreviation, ratio, Translation) \
+        DerivedUnitType(type, category, abbreviation, ratio, Translation)
 #undef DerivedUnitType
-#define DerivedUnitType(type, category, abbreviation, Ratio, translation) if constexpr ((cached:: ## type ## ::conversion_ratio == 1.0) && (translation == 0.0) && (cached:: ## type ## ::base_hash == base_hash)) { return static_cast<typename cached:: ## type ## ::_paired_type*>(nullptr); }
+#define DerivedUnitType(type, category, abbreviation, Ratio, translation) \
+        if constexpr ((cached:: ## type ## ::conversion_ratio == 1.0) && (translation == 0.0) && (cached:: ## type ## ::base_hash == base_hash)) { return static_cast<typename cached:: ## type ## ::_paired_type*>(nullptr); } \
+        else if constexpr ((cached:: ## type ## ::conversion_ratio == (1.0 / 1000.0)) && (translation == 0.0) && (cached:: ## type ## ::base_hash == base_hash)) { return static_cast<typename cached:: ## type ## ::_paired_type*>(nullptr); }
+#define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, prefix, p_abbreviation) \
+        DerivedUnitType(prefix ## type, category, p_abbreviation ## abbreviation, ratio, translation)
 template<typename LHS, typename RHS, bool multiplication = true> static constexpr decltype(auto) PredictType_CompoundUnits_SI() {
     if constexpr (std::is_same_v<RHS, GL::value> || std::is_same_v<LHS, GL::value>) return;
     else if constexpr (GL::value::is_scalar_constexpr<RHS>()) {
@@ -1887,6 +1908,31 @@ template<typename LHS, typename RHS, bool multiplication = true> struct PredictT
     using type = std::conditional_t<std::is_void_v< exact_t >, std::conditional_t<std::is_void_v< si_t >, GL::value, std::remove_pointer_t< si_t >>, std::remove_pointer_t< exact_t >>;
 };
 template<typename LHS, typename RHS, bool multiplication = true> using PredictType_CompoundUnit_t = typename PredictType_CompoundUnit<LHS, RHS, multiplication>::type;
+
+template<typename LHS, typename RHS> static constexpr decltype(auto) PredictType_AdditiveUnits() {
+    if constexpr (GL::value::is_scalar_constexpr< LHS>()) {
+        if constexpr (GL::value::is_scalar_constexpr<RHS>()) return static_cast<GL::scalar*>(nullptr);
+        else return static_cast<RHS*>(nullptr);
+    }
+    else if constexpr (GL::value::is_scalar_constexpr<RHS>()) {
+        if constexpr (GL::value::is_scalar_constexpr<LHS>()) return static_cast<GL::scalar*>(nullptr);
+        else return static_cast<LHS*>(nullptr);
+    }
+    else {
+        if constexpr (GL::value::normal_arithmetic_okay_constexpr<LHS, RHS>()) {
+            return static_cast<LHS*>(nullptr);
+        }
+        else {
+            return;
+        }
+    }
+};
+template<typename LHS, typename RHS> struct PredictType_AdditiveUnit {
+    using exact_t = typename GL::parallel::impl::function_traits<decltype(std::function(&PredictType_AdditiveUnits<LHS, RHS>))>::result_type;
+    using type = std::conditional_t<std::is_void_v< exact_t >, GL::value, std::remove_pointer_t< exact_t >>;
+};
+template<typename LHS, typename RHS> using PredictType_AdditiveUnit_t = typename PredictType_AdditiveUnit<LHS, RHS>::type;
+
 #undef DerivedUnitTypeWithMetricPrefix
 #undef DerivedUnitType
 #undef DerivedUnitTypeWithMetricPrefixes
@@ -1922,18 +1968,24 @@ template<typename LHS, typename RHS, bool multiplication = true> using PredictTy
         constexpr static uint16_t impl_hash{ GL::calc_impl_hash_2(conversion_ratio) }; \
         constexpr static uint32_t unit_hash{ value::calculate_unit_hash(base_hash, impl_hash) }; \
         constexpr type(long double const& V) noexcept : value(unit_hash, (float)V) {}; \
-        type() noexcept : value(unique_pkg()) {}; \
+        constexpr type() noexcept : value(unit_hash, 0.0f) {}; \
         constexpr explicit type(package from) noexcept : value(from.m_bits2.unit_hash, from.m_bits2.val) {}; \
         constexpr type(type const& rhs) noexcept : value(rhs.load()) {}; \
         type& operator=(const type& rhs) noexcept { GL::value::TrySetTo<type, type>(*this, rhs); return *this; }; \
         type& operator=(type&& rhs) noexcept { GL::value::TrySetTo<type, type>(*this, std::forward<type>(rhs)); return *this; }; \
-        ~type() = default; \
+        ~type() noexcept = default; \
         template<typename T, typename = std::enable_if_t<!std::is_same_v<type, std::decay_t<T>> && !std::is_arithmetic_v<std::decay_t<T>>>> constexpr type(const T& rhs) noexcept : value(GL::value::ConstructPackage<type, T>(rhs.load())) {}; \
         template<typename T> constexpr GL::PredictType_CompoundUnit_t<type, T, true> operator*(T const& rhs) const; \
         template<typename T> constexpr GL::PredictType_CompoundUnit_t<type, T, false> operator/(T const& rhs) const; \
-        template<typename T> type operator+(T const& rhs) const; \
-        template<typename T> type operator-(T const& rhs) const; \
-        type operator-() const; \
+        template<typename T> constexpr GL::PredictType_AdditiveUnit_t<type, T> operator+(T const& rhs) const; \
+        template<typename T> constexpr GL::PredictType_AdditiveUnit_t<type, T> operator-(T const& rhs) const; \
+        constexpr type operator-() const; \
+        type& operator++(); \
+        type& operator--(); \
+        type operator++(int); \
+        type operator--(int); \
+        type& operator+=(type const& rhs); \
+        type& operator-=(type const& rhs); \
         template<typename T> bool operator==(T const& V) const; \
         template<typename T> bool operator<(T const& V) const; \
         template<typename T> bool operator<=(T const& V) const; \
@@ -1956,18 +2008,24 @@ template<typename LHS, typename RHS, bool multiplication = true> using PredictTy
         constexpr static uint16_t impl_hash{ GL::calc_impl_hash_2(conversion_ratio) }; \
         constexpr static uint32_t unit_hash{ value::calculate_unit_hash(base_hash, impl_hash) }; \
         constexpr prefix ## type(long double V) noexcept : value(unit_hash, (float)V) {}; \
-        prefix ## type() noexcept : value(unique_pkg()) {}; \
+        constexpr prefix ## type() noexcept : value(unit_hash, 0.0f) {}; \
         constexpr explicit prefix ## type(package from) noexcept : value(from.m_bits2.unit_hash, from.m_bits2.val) {}; \
         constexpr prefix ## type(prefix ## type const& rhs) noexcept : value(rhs.load()) {}; \
         prefix ## type& operator=(const prefix ## type& rhs) noexcept { GL::value::TrySetTo<prefix ## type, prefix ## type>(*this, rhs); return *this; }; \
         prefix ## type& operator=(prefix ## type&& rhs) noexcept { GL::value::TrySetTo<prefix ## type, prefix ## type>(*this, std::forward<prefix ## type>(rhs)); return *this; }; \
-        ~prefix ## type() = default; \
+        ~prefix ## type() noexcept = default; \
         template<typename T, typename = std::enable_if_t<!std::is_same_v<prefix ## type, std::decay_t<T>> && !std::is_arithmetic_v<std::decay_t<T>>>> constexpr prefix ## type(const T& rhs) noexcept : value(GL::value::ConstructPackage<prefix ## type, T>(rhs.load())) {}; \
         template<typename T> constexpr GL::PredictType_CompoundUnit_t<prefix ## type, T, true> operator*(T const& rhs) const; \
         template<typename T> constexpr GL::PredictType_CompoundUnit_t<prefix ## type, T, false> operator/(T const& rhs) const; \
-        template<typename T> prefix ## type operator+(T const& rhs) const; \
-        template<typename T> prefix ## type operator-(T const& rhs) const; \
-        prefix ## type operator-() const; \
+        template<typename T> constexpr GL::PredictType_AdditiveUnit_t<prefix ## type, T> operator+(T const& rhs) const; \
+        template<typename T> constexpr GL::PredictType_AdditiveUnit_t<prefix ## type, T> operator-(T const& rhs) const; \
+        constexpr prefix ## type operator-() const; \
+        prefix ## type& operator++(); \
+        prefix ## type& operator--(); \
+        prefix ## type operator++(int); \
+        prefix ## type operator--(int); \
+        prefix ## type& operator+=(prefix ## type const& rhs); \
+        prefix ## type& operator-=(prefix ## type const& rhs); \
         template<typename T> bool operator==(T const& V) const; \
         template<typename T> bool operator<(T const& V) const; \
         template<typename T> bool operator<=(T const& V) const; \
@@ -2113,31 +2171,53 @@ static __forceinline constexpr value::package value::compound_units_partial_cons
             } \
         } \
     }; \
-    template<typename T> __forceinline type type::operator+(T const& rhs) const { \
+    template<typename T> __forceinline constexpr GL::PredictType_AdditiveUnit_t<type, T> type::operator+(T const& rhs) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
-            return type(add_units_partial_constexpr< type, T, true >(this->load(), rhs.load())); \
+            if constexpr (std::is_same_v<GL::value, GL::PredictType_AdditiveUnit_t<type, T>>) { \
+                 return value(add_units_partial_constexpr< type, T, true >(this->load(), rhs.load())); \
+            } else { \
+                 return GL::PredictType_AdditiveUnit_t<type, T>(add_units_partial_constexpr< type, T, true >(this->load(), rhs.load())); \
+            } \
         } \
         else if constexpr (std::is_same_v<GL::value, T>){ \
             return type(value(*this) + value(rhs)); \
         } \
         else { \
-            return type(value(*this) + value(rhs)); \
+            if constexpr (std::is_same_v<GL::value, GL::PredictType_AdditiveUnit_t<type, GL::scalar>>) { \
+                 return value(add_units_partial_constexpr< type, GL::scalar, true >(this->load(), GL::scalar((long double)(float)rhs).load())); \
+            } else { \
+                 return GL::PredictType_AdditiveUnit_t<type, GL::scalar>(add_units_partial_constexpr< type, GL::scalar, true >(this->load(), GL::scalar((long double)(float)rhs).load())); \
+            } \
         } \
     }; \
-    template<typename T> __forceinline type type::operator-(T const& rhs) const { \
+    template<typename T> __forceinline constexpr GL::PredictType_AdditiveUnit_t<type, T> type::operator-(T const& rhs) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
-            return type(add_units_partial_constexpr< type, T, false >(this->load(), rhs.load())); \
+            if constexpr (std::is_same_v<GL::value, GL::PredictType_AdditiveUnit_t<type, T>>) { \
+                 return value(add_units_partial_constexpr< type, T, false >(this->load(), rhs.load())); \
+            } else { \
+                 return GL::PredictType_AdditiveUnit_t<type, T>(add_units_partial_constexpr< type, T, false >(this->load(), rhs.load())); \
+            } \
         } \
         else if constexpr (std::is_same_v<GL::value, T>){ \
             return type(value(*this) - value(rhs)); \
         } \
         else { \
-            return type(value(*this) - value(rhs)); \
+            if constexpr (std::is_same_v<GL::value, GL::PredictType_AdditiveUnit_t<type, GL::scalar>>) { \
+                 return value(add_units_partial_constexpr< type, GL::scalar, false >(this->load(), GL::scalar((long double)(float)rhs).load())); \
+            } else { \
+                 return GL::PredictType_AdditiveUnit_t<type, GL::scalar>(add_units_partial_constexpr< type, GL::scalar, false >(this->load(), GL::scalar((long double)(float)rhs).load())); \
+            } \
         } \
     }; \
-    __forceinline type type::operator-() const { \
-        auto t = this->load(); t.m_bits.val *= -1; return type(t); \
+    __forceinline constexpr type type::operator-() const { \
+        return type(GL::value::package(GL::value::package::bitset2{ unit_hash, -load().m_bits2.val })); \
     }; \
+    __forceinline type& type::operator++(){ (void)Update([](float init) -> float { return init + 1; }); return *this; }; \
+    __forceinline type& type::operator--(){ (void)Update([](float init) -> float { return init - 1; }); return *this; }; \
+    __forceinline type& type::operator+=(type const& rhs){ (void)Update([v = (float)rhs](float init) -> float { return init + v; }); return *this; }; \
+    __forceinline type& type::operator-=(type const& rhs){ (void)Update([v = (float)rhs](float init) -> float { return init -+ v; }); return *this; }; \
+    __forceinline type type::operator++(int){ return type(Update([](float init) -> float { return init + 1; })); }; \
+    __forceinline type type::operator--(int){ return type(Update([](float init) -> float { return init - 1; })); }; \
     template<typename T> __forceinline bool type::operator==(T const& V) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
             return do_comparison_partial_constexpr<type, T>(+[](float const& lhs, float const& rhs) -> bool { return std::abs(lhs - rhs) < 0.000001; }, this->load(), V.load()); \
@@ -2235,11 +2315,14 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
             //};
 
         public:
+#pragma push_macro("pi")
+#undef pi
             /* PI (equal to 180 degrees) */
             static constexpr GL::radian
-                PI() {
+                pi() {
                 return _pi;
             };
+#pragma pop_macro("pi")
 
             /* equal to 90 degrees */
             static constexpr GL::radian
@@ -2272,9 +2355,9 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
                 return 998.57l;
             };
 
-            // Kinematic viscosity of water @ 20 deg C (sq ft/sec)
-            static constexpr auto
-                viscosity() {
+            /* Kinematic viscosity of water @ 20 deg C(sq ft / sec) */
+            static constexpr GL::square_meter_per_second
+                kv() {
                 using namespace literals;
                 return 1.1E-5_sq_ft / 1_s;
             };
@@ -2316,6 +2399,7 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
             value::confirm_is_scalar(copied);
             return GL::radian(std::atan(copied.m_bits.val));
         };
+
 
     };
 

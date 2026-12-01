@@ -558,6 +558,13 @@ namespace GL {
                     new (static_cast<void*>(&buffer[CacheSize<which>()])) cache_type<which>(item.cast<cache_type<which>>());
             }
         };
+        template<size_t which = 0> static void override_caching(void* item, char* ptr) {
+            if constexpr (numArgs > 0) {
+                char(&buffer)[cache_size_total] = *reinterpret_cast<char(*)[cache_size_total]>(ptr);
+                static_assert(std::is_same_v<cache_type<which>, GL::any> || std::is_same_v<cache_type<which>, GL::atomic_any> == false, "Cannot use override with Any type");           
+                new (static_cast<void*>(&buffer[CacheSize<which>()])) cache_type<which>(static_cast<cache_type<which>>(item));
+            }
+        };
         static void undo_caching(char* ptr) {
             if constexpr (numArgs > 0) {
                 char(&buffer)[cache_size_total] = *reinterpret_cast<char(*)[cache_size_total]>(ptr);
@@ -579,9 +586,7 @@ namespace GL {
                 if constexpr (numArgs >= 1) if constexpr (!std::is_pod_v<cache_type<0>>) static_cast<cache_type<0>*>(static_cast<void*>(&buffer[CacheSize<0>()]))->~cache_type<0>();
             }
         };
-        template <size_t I> static decltype(auto) get_cache(char* ptr) {
-            //if constexpr (I > numArgs) return;
-            //else {
+        template <size_t I> static /*__forceinline*/ decltype(auto) get_cache(char* ptr) {
             char(&buffer)[cache_size_total] = *reinterpret_cast<char(*)[cache_size_total]>(ptr);
             cache_type<I>& val = *static_cast<cache_type<I>*>(static_cast<void*>(&buffer[CacheSize<I>()]));
             if constexpr (std::is_same_v<std::decay_t<std::tuple_element_t<I, argType>>, GL::any>) return val;
@@ -590,11 +595,17 @@ namespace GL {
             else if constexpr (std::is_pointer_v<std::tuple_element_t<I, argType>>) return val;
             else if constexpr (std::is_reference_v<std::tuple_element_t<I, argType>>) return *val;
             else return *val;
-            //}
+
+            //if constexpr (std::is_same_v<std::decay_t<std::tuple_element_t<I, argType>>, GL::any>) return *static_cast<cache_type<I>*>(static_cast<void*>(&*reinterpret_cast<char(*)[cache_size_total]>(ptr)[CacheSize<I>()]));
+            //else if constexpr (std::is_same_v<std::decay_t<std::tuple_element_t<I, argType>>, GL::atomic_any>) return *static_cast<cache_type<I>*>(static_cast<void*>(&*reinterpret_cast<char(*)[cache_size_total]>(ptr)[CacheSize<I>()]));
+            //else if constexpr (GL::any::DataCaster::is_SharedPtr_class<std::tuple_element_t<I, argType>>::value || GL::any::DataCaster::is_stdSharedPtr_class<std::tuple_element_t<I, argType>>::value) return *static_cast<cache_type<I>*>(static_cast<void*>(&*reinterpret_cast<char(*)[cache_size_total]>(ptr)[CacheSize<I>()]));
+            //else if constexpr (std::is_pointer_v<std::tuple_element_t<I, argType>>) return *static_cast<cache_type<I>*>(static_cast<void*>(&*reinterpret_cast<char(*)[cache_size_total]>(ptr)[CacheSize<I>()]));
+            //else if constexpr (std::is_reference_v<std::tuple_element_t<I, argType>>) return **static_cast<cache_type<I>*>(static_cast<void*>(&*reinterpret_cast<char(*)[cache_size_total]>(ptr)[CacheSize<I>()]));
+            //else return **static_cast<cache_type<I>*>(static_cast<void*>(&*reinterpret_cast<char(*)[cache_size_total]>(ptr)[CacheSize<I>()]));
         };
     private:
         template <std::size_t... Is>
-        static R cached_call_impl(char* ptr, std::index_sequence<Is...>, decltype(m_attr) const& p_attr) {
+        static /*__forceinline*/ R cached_call_impl(char* ptr, std::index_sequence<Is...>, decltype(m_attr) const& p_attr) {
             return (*p_attr)(get_cache<Is>(ptr)...);
         }
     public:
@@ -711,7 +722,7 @@ namespace GL {
                     );
             }
         };
-        static R cached_call(char* ptr, decltype(m_attr) const& p_attr) {
+        static /*__forceinline*/ R cached_call(char* ptr, decltype(m_attr) const& p_attr) {
             return cached_call_impl(ptr, std::make_index_sequence<numArgs>{}, p_attr);
         };
 #else // the "cache" is a literal array of GL::any which use the temporary flag to prevent incrementing or decrementing the use count.
