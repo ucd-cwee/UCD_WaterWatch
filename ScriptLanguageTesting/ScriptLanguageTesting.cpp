@@ -266,9 +266,9 @@ static_assert((50_ft % 9_ft) == GL::scalar(50 % 9), "Required for units to work 
 static_assert(GL::mile(GL::constants::c() * 1_yr) == GL::millimeter(GL::constants::c() * 1_yr), "Required for units to work in a constexpr fashion");
 static_assert(1_slug_per_cu_ft * GL::cubic_foot(1_IMGH * 1_hr) == 1_slug_per_cu_ft * (1_IMGH * -1_hr).abs(), "Required for units to work in a constexpr fashion");
 
-static constexpr auto xyzwabc = GL::radian(GL::constants::pi()).sin_fast();
-static constexpr auto xyzwabc2 = GL::radian(GL::constants::pi() * 2.0f).cos_fast();
-static constexpr auto xyzwabc3 = GL::radian(GL::constants::pi() * 0.55f).tan_fast();
+static constexpr auto xyzwabc = GL::constants::pi().sin_fast();
+static constexpr auto xyzwabc2 = (GL::constants::pi() * 2.0f).cos_fast();
+static constexpr auto xyzwabc3 = (GL::constants::pi() * 0.55f).tan_fast();
 
 static constexpr GL::kilowatt energy_generation_potential(GL::gallon_per_minute const& flowrate, GL::foot const& headloss) {
     constexpr auto sub_mult = GL::constants::d() * (100.0_n / 131.0_n);
@@ -310,8 +310,8 @@ static GL::scalar EquivalentPipeRoughness(GL::inch desiredDiameter, GL::foot pip
     return C_r;
 };
 
-//static constexpr GL::kilowatt xyzwabc2 = energy_generation_potential(1000_gpm, 200_ft);
-//static constexpr GL::pounds_per_square_inch xyzwabc7 = Head_to_Pressure(498.86_ft, 400_ft);
+static constexpr GL::kilowatt xyzwabc4 = energy_generation_potential(1000_gpm, 200_ft);
+static constexpr GL::pounds_per_square_inch xyzwabc5 = Head_to_Pressure(498.86_ft, 400_ft);
 
 int main() {
     // pre-warm the thread
@@ -363,9 +363,6 @@ int main() {
             std::cout << std::endl;
         }
 
-        
-
-
         if (GL::parallel::async(0, 1'000, [](size_t i) -> GL::acre_foot {
             return 0.0f;                         
         }).get() != 0_ac_ft) std::cout << "MATH AINT MATHIN #1\n";
@@ -394,14 +391,11 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 1'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
                 switch (i % 3) {
-                case 1:
-                    return GL::meter(LHS) * RHS;
-                case 2:
-                    return GL::meter(LHS) * GL::square_foot(RHS);
-                default:
-                    return LHS * RHS;
+                case 1:   return GL::value(LHS) * RHS;
+                case 2:   return GL::value(LHS) * GL::value(RHS);
+                default:  return LHS * RHS;
                 }
             }, LHS, RHS).and_then(job1, [](GL::acre_foot const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());
@@ -410,33 +404,78 @@ int main() {
             }).wait();
         }
         if (1){
+            auto LHS = GL::any::instance(10_ft);
+            auto RHS = GL::any::instance(20_ac);        
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+                switch (i % 3) {
+                case 1:   return GL::inch(LHS) * RHS;
+                case 2:   return GL::inch(LHS) * GL::square_foot(RHS);
+                default:  return LHS * RHS;
+                }
+            }, LHS, RHS).and_then(job1, [](GL::acre_foot const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+                if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
+            }).wait();
+        }
+        if (1){
+            auto LHS = GL::any::instance(10_m);
+            auto RHS = GL::any::instance(20_sq_m);        
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 100'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
+                switch (i % 3) {
+                case 1:   return GL::meter(LHS) * RHS;
+                case 2:   return GL::meter(LHS) * GL::square_meter(RHS);
+                default:  return LHS * RHS;
+                }
+            }, LHS, RHS).and_then(job1, [](GL::cubic_meter const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+                if (result != 200_cu_m) std::cout << "MATH AINT MATHIN #3\n";
+            }).wait();
+        }
+        if (1){
             auto LHS = GL::any::instance(10.0);
             auto RHS = GL::any::instance(20.0);        
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 1'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
-                return LHS * RHS;                
+            job1.then(0, 100'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
+                switch (i % 3) {
+                case 1:   return float(LHS) * RHS;
+                case 2:   return float(LHS) * float(RHS);
+                default:  return LHS * RHS;
+                }
             }, LHS, RHS).and_then(job1, [](double const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());
                 std::cout << GL::second(t1 - t0) << std::endl;
-                if (result != 200.0) std::cout << "MATH AINT MATHIN #2\n";
+                if (result != 200.0) std::cout << "MATH AINT MATHIN #4\n";
             }).wait();
         }
         
-
-        /*if (GL::parallel::async(0, 1'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
-            switch (i % 3) {
-            case 1:
-                return GL::meter(LHS) * RHS;
-            case 2:
-                return GL::meter(LHS) * GL::square_foot(RHS);
-            default:
-                return LHS * RHS;
-            }                
-        }, LHS, RHS).get() != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";*/
-        //auto t1 = GL::clock::ns();
-        //std::cout << GL::second(GL::nanosecond((long double)t1) - GL::nanosecond((long double)t0)) << std::endl;
+        if (1){
+            auto LHS = GL::any::instance(10_ft);
+            auto RHS = GL::any::instance(20_ac);        
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+                switch (i % 3) {
+                case 1:   return GL::value(LHS) * RHS;
+                case 2:   return GL::value(LHS) * GL::value(RHS);
+                default:  return LHS * RHS;
+                }
+            }, LHS, RHS).and_then(job1, [](GL::acre_foot const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+                if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
+            }).wait();
+        }
 
         return 0;
 
