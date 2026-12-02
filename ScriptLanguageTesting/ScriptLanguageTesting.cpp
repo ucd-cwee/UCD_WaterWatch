@@ -255,34 +255,27 @@ namespace GL {
 };
 
 #include "../GpuProgramming/matrix.h"
-///*
+
 using namespace GL::literals;
-static constexpr auto XYZ = 10.0_ac;
-static constexpr auto XYZA = XYZ * 10;
-static constexpr auto AABC = GL::millimeter(GL::constants::c() * 1_yr);
-static constexpr auto ABBC = GL::mile(GL::constants::c() * 1_yr);
+//static constexpr auto a1 = GL::value::si_unit::calc_si_hash(2, 1, -3, -2, 0, 0);
+//static constexpr auto a2 = GL::value::si_unit::calc_si_hash(-2, -1, 3, 2, 0, 0);
 
-static constexpr auto a1 = GL::value::si_unit::calc_si_hash(GL::joule::_category::unitType_m[0], GL::joule::_category::unitType_m[1], GL::joule::_category::unitType_m[2], GL::joule::_category::unitType_m[3], GL::joule::_category::unitType_m[4], GL::joule::_category::unitType_m[5]);
-static constexpr auto a2 = GL::value::si_unit::calc_si_hash(GL::slug::_category::unitType_m[0], GL::slug::_category::unitType_m[1], GL::slug::_category::unitType_m[2], GL::slug::_category::unitType_m[3], GL::slug::_category::unitType_m[4], GL::slug::_category::unitType_m[5]);
+static_assert(9_ac < (9.55_ac).round(10.5f).min(10_ac).max(1.0_ac), "Required for units to work in a constexpr fashion");
+static_assert((50_ft).mod(9_ft) == GL::scalar(50 % 9), "Required for units to work in a constexpr fashion");
+static_assert((50_ft % 9_ft) == GL::scalar(50 % 9), "Required for units to work in a constexpr fashion");
+static_assert(GL::mile(GL::constants::c() * 1_yr) == GL::millimeter(GL::constants::c() * 1_yr), "Required for units to work in a constexpr fashion");
+static_assert(1_slug_per_cu_ft * GL::cubic_foot(1_IMGH * 1_hr) == 1_slug_per_cu_ft * (1_IMGH * -1_hr).abs(), "Required for units to work in a constexpr fashion");
 
-static constexpr auto ABBD_target = 1_slug_per_cu_ft * GL::cubic_foot(1_IMGH * 1_hr);
-static constexpr auto ABBD = 1_slug_per_cu_ft * (1_IMGH * 1_hr);
-
-static constexpr auto GPMperCFS = 1.0_n / (1_gpm / 1_cfs);
-static constexpr auto PSIperFT = 1.0_n / (1_psi / 1_ft_water);
-
-static constexpr auto XYZAW = 200.0_ac + 1.25_sq_mi;
-
-static constexpr GL::scalar AA = -1.5634601348517065795e+00;   // -2*.9*2/ln(10)
-static constexpr GL::scalar AB = 3.28895476345399058690e-03;   // 5.74/(4000^.9)
-static constexpr GL::scalar AC = AA * AB;
+static constexpr auto xyzwabc = GL::radian(GL::constants::pi()).sin_fast();
+static constexpr auto xyzwabc2 = GL::radian(GL::constants::pi() * 2.0f).cos_fast();
+static constexpr auto xyzwabc3 = GL::radian(GL::constants::pi() * 0.55f).tan_fast();
 
 static constexpr GL::kilowatt energy_generation_potential(GL::gallon_per_minute const& flowrate, GL::foot const& headloss) {
     constexpr auto sub_mult = GL::constants::d() * (100.0_n / 131.0_n);
     return flowrate * sub_mult * (GL::constants::g() * 1_s * headloss) / 1_s; // the 1_s multiplication and division is to allow the constexpr to determine the unit types.
 };
 static constexpr GL::square_foot SurfaceAreaCircle(GL::foot Diameter) {
-    return Diameter * Diameter * (GL::scalar)GL::constants::pi() * 0.25_n;
+    return Diameter * Diameter * GL::constants::pi_n() * 0.25_n;
 };
 static constexpr GL::gallon VolumeCylinder(GL::foot Diameter_feet, GL::foot Height_feet) {
     return SurfaceAreaCircle(Diameter_feet) * Height_feet; // converts from cubic_foot_t to gallon_t auto-magically. 
@@ -294,9 +287,8 @@ static constexpr GL::foot Cylinder_Volume_to_Level(GL::cubic_foot volume, GL::fo
     return volume / SurfaceAreaCircle(Diameter);
 };
 static constexpr GL::pounds_per_square_inch Head_to_Pressure(GL::foot HydraulicHead, GL::foot BaseElevation) {
-    return (GL::head)(GL::scalar)(HydraulicHead - BaseElevation);
+    return (GL::head)(float)(HydraulicHead - BaseElevation);
 };
-// true only for the DW equation
 static GL::inch EquivalentPipeDiameter_ConstantFlow(GL::foot pipe1_length, GL::foot pipe2_length, GL::inch pipe1_diameter, GL::inch pipe2_diameter) {
     // from: https://pdf.sciencedirectassets.com/278653/1-s2.0-S1877705817X00179/1-s2.0-S1877705817313991/main.pdf?X-Amz-Security-Token=IQoJb3JpZ2luX2VjEPD%2F%2F%2F%2F%2F%2F%2F%2F%2F%2FwEaCXVzLWVhc3QtMSJGMEQCIBvCRSY0I3te7nlj1iryyTb7MJTMPlVrOssmSDmmxV56AiAOJzRyuDwv%2BcxvCkzzBTbcYVnOlp9QuUNZXTAJtEbR9iq9AwjJ%2F%2F%2F%2F%2F%2F%2F%2F%2F%2F8BEAMaDDA1OTAwMzU0Njg2NSIMFIToVymz2aRmF6wtKpEDd85poqyoqiweTRIQd8GtOo8E9%2B%2BWPFX4UGDtF%2BCf3CvpqKTvXU0urOQZ65lYpDzzBYxIKwU2PaQCY7m0iy1blMFKDOS7GfGqB2RcmXVnl2yXpzI%2FbFs2DM8jVvjkwSIJxf3aNcQQJJ5zKMbU3phJkvg55wxYdXAx5FpH6jOfJO02Uq98AE6S0cWS2mIgLlJ%2BGCpDfPXhadC1ZD8BuWQb8Eva26Ps68HXE30%2BXlVnWfhMqvccsYQtWB6Ch7K9wQ3LYrE7Xwts67%2B%2B42zO%2BZ419T0%2FDW7cRUTqGCe17Ur1EaAYCUmXXTZNNGmX7g7hOvms6eDeO%2F8WkllFbotUW0voTLq%2FERQsfZpDVXLSTuOY%2FqOGlIiqvM3VQ6XVpX3K4WxthnRzKQuhsuKn6eU0rhbSsUsrUNximKHemJV5Ve4h%2FChM8q3BvQWMHN2A84EAKzPJ2ukkwuAHYD6PrtwDPiFQqY1m1T43%2BHlc2PSgxWtjm1jnUGpw1wMh0oMYpT369NPfk8unN3QLIij8ZMCtpAVObjww2s2tgAY67AE7DyXRJTBae%2F92UFkxxo7R8PPoP0RsSrYHHpp5zxYei0NOlWNgvZN%2FK%2FTfxzBycZuSvkLmhNm7FIp4c8Khddt3YSbmk1%2BN01vlAI7TymZmGn%2Ff%2Fq8tUyW6hJsdjivJXCW%2BGDeJ8msALEthedb3a0L7Ziic%2Bb6YrmbmvbusHF0LutJ6EWiMa%2B48RK5NkdehNzqWj9MmmkfmTk93RYP80Ll4R6srvlhixx%2Bl9KHxCJPZz8vSki0LFu86P0QwfPfYdcqHyWS0dDkgs2j3CQeCHBtxwtv3y3C8qC4gDEILsS2iPGECN3jFtL4GSWkIFA%3D%3D&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20210123T014359Z&X-Amz-SignedHeaders=host&X-Amz-Expires=300&X-Amz-Credential=ASIAQ3PHCVTYSWFXPUFL%2F20210123%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Signature=ebf9629e15e043d99b422b093bfef1cc1af095fe76298a81bc4ce33b8c812e2a&hash=16c0bc952b2da6894978af4488940ed24c84691d41e1de87abd2012b16027cfa&host=68042c943591013ac2b2430a89b270f6af2c76d8dfd086a07176afe7c76c2c61&pii=S1877705817313991&tid=spdf-24b18965-1fee-4f69-bcb5-d2f705f42550&sid=6e4529fc8bf8934ce51b64a3dcc0320f0b1dgxrqa&type=client
     return GL::inch(::pow((float)(pipe1_length + pipe2_length), 0.2f) / ::pow((((float)pipe1_length / ::pow((float)pipe1_diameter, 5.0f)) + ((float)pipe2_length / ::pow((float)pipe2_diameter, 5.0f))), 0.2));
@@ -317,33 +309,9 @@ static GL::scalar EquivalentPipeRoughness(GL::inch desiredDiameter, GL::foot pip
 
     return C_r;
 };
-static GL::scalar EquivalentPipeRoughness_2(GL::inch desiredDiameter, GL::foot pipe1_length, GL::foot pipe2_length, GL::inch pipe1_diameter, GL::inch pipe2_diameter, GL::scalar pipe1_roughness, GL::scalar pipe2_roughness) {
-    // From: https://ecommons.udayton.edu/cgi/viewcontent.cgi?article=1013&context=cee_fac_pub
-    // Eq. 3.4
 
-    auto L_r = pipe1_length + pipe2_length;
-    auto D_r = desiredDiameter; // cweeMath::Faverage({ pipe1_diameter, pipe2_diameter });
-
-    if ((pipe1_diameter == pipe2_diameter) && (pipe1_roughness == pipe2_roughness)) return pipe1_roughness;
-
-    double C_r =
-        ::pow((float)L_r / (::pow((float)D_r, 4.87f)), 0.54f)
-        *
-        ::pow(((float)pipe1_length / ((::pow((float)pipe1_diameter, 4.87f)) * (::pow((float)pipe1_roughness, 1.85)))) + ((float)pipe2_length / ((::pow((float)pipe2_diameter, 4.87f)) * (::pow((float)pipe2_roughness, 1.85f)))), -0.54f);
-
-    return C_r;
-};
-
-
-
-
-static constexpr GL::kilowatt xyzwabc2 = energy_generation_potential(1000_gpm, 200_ft);
-static constexpr GL::pounds_per_square_inch xyzwabc7 = Head_to_Pressure(498.86_ft, 400_ft);
-
-
-
-
-
+//static constexpr GL::kilowatt xyzwabc2 = energy_generation_potential(1000_gpm, 200_ft);
+//static constexpr GL::pounds_per_square_inch xyzwabc7 = Head_to_Pressure(498.86_ft, 400_ft);
 
 int main() {
     // pre-warm the thread
@@ -393,7 +361,6 @@ int main() {
             std::cout << eq_diam << std::endl;
             std::cout << EquivalentPipeRoughness(eq_diam, L, 1000_ft - L, 8_in, 12_in, 140, 70) << std::endl;
             std::cout << std::endl;
-
         }
 
         
@@ -421,32 +388,41 @@ int main() {
         std::cout << 100.0_sq_ft / 10_ft << std::endl;
         std::cout << GL::fahrenheit(100_degC) + 100_degC << std::endl;
 
-        auto LHS = GL::any::instance(10_ft);
-        auto RHS = GL::any::instance(20_ac);
-        //if (GL::parallel::async(0, 1'000'000, [](GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
-        //    return LHS * RHS;
-        //}, LHS, RHS).get() != GL::acre_foot(200)) std::cout << "MATH AINT MATHIN #1\n";
-        //auto t0 = GL::clock::ns();
-        
-        auto job1 = GL::parallel::async([]() -> GL::nanosecond {
-            return GL::nanosecond(GL::clock::ns());
-        });
-        job1.then(0, 1'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
-            switch (i % 3) {
-            case 1:
-                return GL::meter(LHS) * RHS;
-            case 2:
-                return GL::meter(LHS) * GL::square_foot(RHS);
-            default:
-                return LHS * RHS;
-            }
-        }, LHS, RHS).and_then(job1, [](GL::acre_foot const& result, GL::nanosecond const& t0) {
-            GL::nanosecond t1(GL::clock::ns());
-            std::cout << GL::second(t1 - t0) << std::endl;
-            if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
-        }).wait();
-        
-        
+        if (1){
+            auto LHS = GL::any::instance(10_ft);
+            auto RHS = GL::any::instance(20_ac);        
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 1'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+                switch (i % 3) {
+                case 1:
+                    return GL::meter(LHS) * RHS;
+                case 2:
+                    return GL::meter(LHS) * GL::square_foot(RHS);
+                default:
+                    return LHS * RHS;
+                }
+            }, LHS, RHS).and_then(job1, [](GL::acre_foot const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+                if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
+            }).wait();
+        }
+        if (1){
+            auto LHS = GL::any::instance(10.0);
+            auto RHS = GL::any::instance(20.0);        
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 1'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
+                return LHS * RHS;                
+            }, LHS, RHS).and_then(job1, [](double const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+                if (result != 200.0) std::cout << "MATH AINT MATHIN #2\n";
+            }).wait();
+        }
         
 
         /*if (GL::parallel::async(0, 1'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {

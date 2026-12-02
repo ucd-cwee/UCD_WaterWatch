@@ -118,9 +118,60 @@ namespace GL {
         };
     };
 
+    namespace cmath {
+        static constexpr float constexpr_floor(float x) {
+            const auto as_float = static_cast<float>(static_cast<long long>(x));
+            if (x < 0.0f && as_float != x) return as_float - 1.0f;
+            return as_float;
+        };
+        static constexpr float constexpr_abs(float x) {
+            if (x < 0.0f) return -x;
+            return x;
+        };
+        static constexpr float constexpr_clamp(float x, float min, float max) {
+            if (x > max) return max;
+            if (x < min) return min;
+            return x;
+        };
+        static constexpr float constexpr_sin(float a) {
+            if ((a < 0.0f) || (a >= (2.0f * 3.14159265358979323846f))) {
+                a -= GL::cmath::constexpr_floor(a / (2.0f * 3.14159265358979323846f)) * (2.0f * 3.14159265358979323846f);
+            }
+            if (a < 3.14159265358979323846f) {
+                if (a > (0.5f * 3.14159265358979323846f)) {
+                    a = 3.14159265358979323846f - a;
+                }
+            }
+            else {
+                if (a > 3.14159265358979323846f + (0.5f * 3.14159265358979323846f)) {
+                    a = a - (2.0f * 3.14159265358979323846f);
+                }
+                else {
+                    a = 3.14159265358979323846f - a;
+                }
+            }
+            const float s = a * a;
+            return a * (((((-2.39e-08f * s + 2.7526e-06f) * s - 1.98409e-04f) * s + 8.3333315e-03f) * s - 1.666666664e-01f) * s + 1.0f);
+        };
+        static constexpr float constexpr_sqrt(float x) {
+            if (x < 0.0f) return std::numeric_limits<float>::quiet_NaN();
+            if (x == 0.0f || x == std::numeric_limits<float>::infinity()) return x;
+            
+            float curr = x;
+            float prev = 0.0f;
+
+            // Iterate until floating-point precision limit is reached
+            while (curr != prev) {
+                prev = curr;
+                curr = 0.5f * (curr + x / curr);
+            }
+            return curr;
+        }
+    };
 
 #ifdef DECL_UNIT_LITERALS 
     class radian;
+    class scalar;
 #endif
     static constexpr uint64_t double_to_bits_cxx17(double value) {
         if (value != value) {
@@ -162,7 +213,13 @@ namespace GL {
         if ((ratio == 0.0) || (ratio == 1.0)) {
             return 0;
         }
-        return static_cast<uint16_t>(__builtin_bit_cast(uint64_t, ratio) % std::numeric_limits<uint16_t>::max());
+        //return static_cast<uint16_t>(double_to_bits_cxx17(ratio) % std::numeric_limits<uint16_t>::max());
+        // return static_cast<uint16_t>(__builtin_bit_cast(uint64_t, ratio) % std::numeric_limits<uint16_t>::max());
+
+        //if (ratio < 0.0)
+        //    return static_cast<uint16_t>(__builtin_bit_cast(uint64_t, -ratio + 0x94d049bb1U) % std::numeric_limits<uint16_t>::max());
+        //else 
+            return static_cast<uint16_t>(__builtin_bit_cast(uint64_t, ratio) % std::numeric_limits<uint16_t>::max());
     };
 
     /* 
@@ -281,7 +338,8 @@ namespace GL {
                 ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0xd6e8feb86659fd93ULL) ^
                 ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0xa0761d6478bd642fULL) ^
                 ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0xe7037ed1a0b428dbULL) ^
-                ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0x8ebc6af09c88c6e3ULL);
+                ((double_to_bits_cxx17(0.0) + 0x9e3779b9) * 0x8ebc6af09c88c6e3ULL) ^
+                ((double_to_bits_cxx17((double)0x9e3779b9) + 0x9e3779b9) * 0xbf58476d1ce4e5b9ULL);
             static constexpr uint16_t calc_si_hash(
                 double meters, double kilograms, double seconds,
                 double amperes, double celsius, double radians) noexcept
@@ -291,7 +349,8 @@ namespace GL {
                     ((double_to_bits_cxx17(seconds) + 0x9e3779b9) * 0xd6e8feb86659fd93ULL) ^
                     ((double_to_bits_cxx17(amperes) + 0x9e3779b9) * 0xa0761d6478bd642fULL) ^
                     ((double_to_bits_cxx17(celsius) + 0x9e3779b9) * 0xe7037ed1a0b428dbULL) ^
-                    ((double_to_bits_cxx17(radians) + 0x9e3779b9) * 0x8ebc6af09c88c6e3ULL);
+                    ((double_to_bits_cxx17(radians) + 0x9e3779b9) * 0x8ebc6af09c88c6e3ULL) ^
+                    ((double_to_bits_cxx17((radians + celsius + amperes + seconds + kilograms + meters) * ((radians + celsius + amperes + seconds + kilograms + meters) + (double)0x9e3779b9)) + 0x9e3779b9) * 0xbf58476d1ce4e5b9ULL);
                 return scalar_si_hash == h ? 0 : static_cast<uint16_t>(h >> 48);
             };
 #else
@@ -1089,6 +1148,9 @@ namespace GL {
                 }
             }
             else {
+                if constexpr (!identical_units_constexpr<To, From>() && is_scalar_constexpr<To>())
+                    static_assert(false, "Casting from typed value (e.g. 'foot') to scalar value (e.g. 'unitless'). Cast to 'float' first to be explicit with intent.\n");
+
                 return cast_partial_constexpr<From, To>(rhs);
 
                 //// precompiled derived types, e.g. foot, meter, etc.
@@ -1547,13 +1609,13 @@ namespace GL {
 
 #ifdef DECL_UNIT_LITERALS 
         // returns the sin(*this). This must be in radians or degrees. Returns unitless [-1, 1].
-        value sin() const;
+        scalar sin() const;
         // returns the sin(*this). This must be in radians or degrees. Returns unitless [-1, 1]. Less accurate than sin(), providing only about 5 decimal points of accuracy. 
-        value sin_fast() const;
+        scalar sin_fast() const;
         // returns the cos(*this). This must be in radians or degrees. Returns unitless [-1, 1].
-        value cos() const;
+        scalar cos() const;
         // returns the tan(*this). This must be in radians or degrees. Returns unitless [-1, 1].
-        value tan() const;
+        scalar tan() const;
         // Returns the arc sine (inverse sine) of this, in radians. Will wrap this to be in the range [-1, 1].
         radian asin() const;
         // Returns the arc cosine (inverse sine) of this, in radians. Will wrap this to be in the range [-1, 1].
@@ -1590,6 +1652,8 @@ namespace GL {
     template <typename T> __forceinline static constexpr double Conversion(double ratio_of) { return ratio_of * T::conversion_ratio; };
     __forceinline static constexpr double SQUARED(double X) { return X * X; };
     __forceinline static constexpr double CUBED(double X) { return X * X * X; };
+
+    // 	DerivedUnitType(metric_ton, mass, mT, Conversion<megagram>(1.0), 0)
 
 #define CalculateMetricPrefixV(metric) ((long double)std::metric::num / (long double)std::metric::den)
 #define DerivedUnitList \
@@ -1708,11 +1772,11 @@ namespace GL {
 	DerivedUnitType(sack, volume, sacks, Conversion<bushel>(3.0), 0) \
 	DerivedUnitType(shot, volume, shots, Conversion<fluid_ounce>(3.0 / 2.0), 0) \
 	DerivedUnitType(strike, volume, strikes, Conversion<bushel>(2.0), 0) \
-	DerivedUnitType(metric_ton_per_second, fillrate, mTs, Conversion<metric_ton>(1.0) / Conversion<second>(1.0), 0) \
-	DerivedUnitType(metric_ton_per_minute, fillrate, mTm, Conversion<metric_ton>(1.0) / Conversion<minute>(1.0), 0) \
-	DerivedUnitType(metric_ton_per_hour, fillrate, mTh, Conversion<metric_ton>(1.0) / Conversion<hour>(1.0), 0) \
-	DerivedUnitType(metric_ton_per_day, fillrate, mTd, Conversion<metric_ton>(1.0) / Conversion<day>(1.0), 0) \
-	DerivedUnitType(metric_ton_per_year, fillrate, mTy, Conversion<metric_ton>(1.0) / Conversion<year>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_second, fillrate, mTs, Conversion<megagram>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_minute, fillrate, mTm, Conversion<megagram>(1.0) / Conversion<minute>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_hour, fillrate, mTh, Conversion<megagram>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_day, fillrate, mTd, Conversion<megagram>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_year, fillrate, mTy, Conversion<megagram>(1.0) / Conversion<year>(1.0), 0) \
 	DerivedUnitType(cubic_meter_per_hour, flowrate, cmh, Conversion<cubic_meter>(1.0) / Conversion<hour>(1.0), 0) \
 	DerivedUnitType(cubic_meter_per_day, flowrate, cmd, Conversion<cubic_meter>(1.0) / Conversion<day>(1.0), 0) \
 	DerivedUnitType(cubic_millimeter_per_second, flowrate, cmms, Conversion<cubic_millimeter>(1.0) / Conversion<second>(1.0), 0) \
@@ -1734,6 +1798,161 @@ namespace GL {
 	DerivedUnitType(million_gallon_per_hour, flowrate, MGH, Conversion<megagallon>(1.0) / Conversion<hour>(1.0), 0) \
 	DerivedUnitType(million_gallon_per_day, flowrate, MGD, Conversion<megagallon>(1.0) / Conversion<day>(1.0), 0) \
 	DerivedUnitType(million_gallon_per_year, flowrate, MGY, Conversion<megagallon>(1.0) / Conversion<year>(1.0), 0) \
+	DerivedUnitType(imperial_million_gallon_per_second, flowrate, IMGS, Conversion<imperial_million_gallon>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(imperial_million_gallon_per_minute, flowrate, IMGM, Conversion<imperial_million_gallon>(1.0) / Conversion<minute>(1.0), 0) \
+	DerivedUnitType(imperial_million_gallon_per_hour, flowrate, IMGH, Conversion<imperial_million_gallon>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(imperial_million_gallon_per_day, flowrate, IMGD, Conversion<imperial_million_gallon>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(imperial_million_gallon_per_year, flowrate, IMGY, Conversion<imperial_million_gallon>(1.0) / Conversion<year>(1.0), 0) \
+	DerivedUnitType(acre_foot_per_second, flowrate, ac_ft_s, Conversion<acre_foot>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(acre_foot_per_minute, flowrate, ac_ft_m, Conversion<acre_foot>(1.0) / Conversion<minute>(1.0), 0) \
+	DerivedUnitType(acre_foot_per_hour, flowrate, ac_ft_h, Conversion<acre_foot>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(acre_foot_per_day, flowrate, ac_ft_d, Conversion<acre_foot>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(acre_foot_per_year, flowrate, ac_ft_y, Conversion<acre_foot>(1.0) / Conversion<year>(1.0), 0) \
+	DerivedUnitType(grams_per_milliliter, density, g_per_mL, Conversion<gram>(1.0) / Conversion<milliliter>(1.0), 0) \
+	DerivedUnitType(kilograms_per_liter, density, kg_per_L, Conversion<kilogram>(1.0) / Conversion<liter>(1.0), 0) \
+	DerivedUnitType(ounces_per_cubic_foot, density, oz_per_cu_ft, Conversion<ounce>(1.0) / Conversion<cubic_foot>(1.0), 0) \
+	DerivedUnitType(ounces_per_cubic_inch, density, oz_per_cu_in, Conversion<ounce>(1.0) / Conversion<cubic_inch>(1.0), 0) \
+	DerivedUnitType(ounces_per_gallon, density, oz_per_gal, Conversion<ounce>(1.0) / Conversion<gallon>(1.0), 0) \
+	DerivedUnitType(pounds_per_cubic_foot, density, lb_per_cu_ft, Conversion<pound>(1.0) / Conversion<cubic_foot>(1.0), 0) \
+	DerivedUnitType(pounds_per_cubic_inch, density, lb_per_cu_in, Conversion<pound>(1.0) / Conversion<cubic_inch>(1.0), 0) \
+	DerivedUnitType(pounds_per_gallon, density, lb_per_gal, Conversion<pound>(1.0) / Conversion<gallon>(1.0), 0) \
+	DerivedUnitType(slugs_per_cubic_foot, density, slug_per_cu_ft, Conversion<slug>(1.0) / Conversion<cubic_foot>(1.0), 0) \
+    DerivedUnitType(square_meter_per_second, viscosity, sq_m_per_s, SQUARED(Conversion<meter>(1.0)) / Conversion<second>(1.0), 0)
+
+#define CuratedUnitList \
+    DerivedUnitType(scalar, dimensionless, n, 1.0, 0) \
+    DerivedUnitTypeWithMetricPrefixes(meter, length, m, 1.0, 0) \
+    DerivedUnitTypeWithMetricPrefixes(second, time, s, 1.0, 0) \
+	DerivedUnitTypeWithMetricPrefixes(gram, mass, g, 1.0 / 1000.0, 0) \
+	DerivedUnitTypeWithMetricPrefixes(ampere, current, A, 1.0, 0) \
+	DerivedUnitType(celsius, temperature, degC, 1.0, 0) \
+    DerivedUnitType(radian, angle, rad, 1.0, 0) \
+    DerivedUnitType(kelvin, temperature, degK, 1.0, -273.15) \
+    DerivedUnitType(fahrenheit, temperature, degF, 5.0 / 9.0, -32.0) \
+	DerivedUnitTypeWithMetricPrefixes(hertz, frequency, Hz, 1.0 / Conversion<second>(1.0), 0) \
+	DerivedUnitType(meters_per_second, velocity, mps, Conversion<meter>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(meters_per_second_squared, acceleration, mps_sq, Conversion<meter>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0)), 0) \
+	DerivedUnitTypeWithMetricPrefixes(newton, force, N, Conversion<kilogram>(1.0)* Conversion<meters_per_second_squared>(1.0), 0) \
+	DerivedUnitTypeWithMetricPrefixes(pascals, pressure, Pa, 1.0, 0) \
+	DerivedUnitType(coulomb, charge, C, 1.0, 0) \
+	DerivedUnitTypeWithMetricPrefixes(watt, power, W, 1.0, 0) \
+	DerivedUnitType(joule, energy, J, 1.0, 0) \
+	DerivedUnitTypeWithMetricPrefixes(volt, voltage, V, 1.0, 0) \
+	DerivedUnitTypeWithMetricPrefixes(ohm, impedance, Ohm, 1.0, 0) \
+	DerivedUnitType(siemens, conductance, S, 1.0, 0) \
+    DerivedUnitType(square_meter, area, sq_m, 1.0, 0) \
+	DerivedUnitType(cubic_meter, volume, cu_m, 1.0, 0) \
+	DerivedUnitType(gram_per_second, fillrate, gs, 1.0 / 1000.0, 0) \
+	DerivedUnitType(cubic_meter_per_second, flowrate, cms, 1.0, 0) \
+	DerivedUnitType(kilograms_per_cubic_meter, density, kg_per_cu_m, 1.0, 0) \
+    DerivedUnitType(degree, angle, deg, Conversion<radian>(3.141592653589793238462643383279502884197169399375105820974944 / 180.0), 0) \
+    DerivedUnitType(foot, length, ft, Conversion<meter>(381.0 / 1250.0), 0) \
+	DerivedUnitType(inch, length, in, Conversion<foot>(1.0 / 12.0), 0) \
+	DerivedUnitType(furlong, length, fur, Conversion<foot>(660), 0) \
+	DerivedUnitType(mile, length, mi, Conversion<foot>(5280), 0) \
+	DerivedUnitType(nautical_mile, length, nmi, Conversion<meter>(1852.0), 0) \
+	DerivedUnitType(astronical_unit, length, au, Conversion<meter>(149597870700.0), 0) \
+	DerivedUnitType(yard, length, yd, Conversion<foot>(3.0), 0) \
+	DerivedUnitType(pound, mass, lb, Conversion<kilogram>(45359237.0 / 100000000.0), 0) \
+	DerivedUnitType(long_ton, mass, ln_t, Conversion<pound>(2240.0), 0) \
+	DerivedUnitType(short_ton, mass, sh_t, Conversion<pound>(2000.0), 0) \
+	DerivedUnitType(stone, mass, st, Conversion<pound>(14.0), 0) \
+	DerivedUnitType(ounce, mass, oz, Conversion<pound>(1.0 / 16.0), 0) \
+	DerivedUnitType(carat, mass, ct, Conversion<milligram>(200.0), 0) \
+	DerivedUnitType(slug, mass, slug, Conversion<kilogram>(145939029.0 / 10000000.0), 0) \
+	DerivedUnitType(minute, time, min, Conversion<second>(60.0), 0) \
+	DerivedUnitType(hour, time, hr, Conversion<minute>(60.0), 0) \
+	DerivedUnitType(day, time, d, Conversion<hour>(24.0), 0) \
+	DerivedUnitType(week, time, wk, Conversion<day>(7.0), 0) \
+	DerivedUnitType(year, time, yr, Conversion<day>(365.2425), 0) /* includes additional day for every 4 years */ \
+	DerivedUnitType(month, time, mnth, Conversion<year>(1.0 / 12.0), 0) \
+	DerivedUnitType(julian_year, time, a_j, Conversion<second>(31557600.0), 0) \
+	DerivedUnitType(feet_per_second, velocity, fps, Conversion<foot>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(feet_per_minute, velocity, fpm, Conversion<foot>(1.0) / Conversion<minute>(1.0), 0) \
+    DerivedUnitType(inches_per_day, velocity, ipd, Conversion<inch>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(feet_per_hour, velocity, fph, Conversion<foot>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(miles_per_hour, velocity, mph, Conversion<mile>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(kilometers_per_hour, velocity, kph, Conversion<kilometer>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(knot, velocity, kts, Conversion<nautical_mile>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(feet_per_second_squared, acceleration, fps_sq, Conversion<foot>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0)), 0) \
+	DerivedUnitType(standard_gravity, acceleration, SG, Conversion<meters_per_second_squared>(980665.0 / 100000.0), 0) \
+	DerivedUnitType(pound_f, force, lbf, Conversion<slug>(1.0)* Conversion<feet_per_second_squared>(1.0), 0) \
+	DerivedUnitType(dyne, force, dyn, Conversion<newton>(1.0 / 100000.0), 0) \
+	DerivedUnitType(kilopond, force, kp, Conversion<standard_gravity>(1.0)* Conversion<kilogram>(1.0), 0) \
+	DerivedUnitType(poundal, force, pdl, Conversion<pound>(1.0)* Conversion<foot>(1.0) / (Conversion<second>(1.0) * Conversion<second>(1.0)), 0) \
+	DerivedUnitType(bar, pressure, bar, Conversion<kilopascals>(100.0), 0) \
+	DerivedUnitType(atmosphere, pressure, atm, Conversion<pascals>(101325.0), 0) \
+	DerivedUnitType(pounds_per_square_inch, pressure, psi, Conversion<pound_f>(1.0) / (Conversion<inch>(1.0) * Conversion<inch>(1.0)), 0) \
+	DerivedUnitType(head, pressure, ft_water, Conversion<pound_f>(62.43) / (Conversion<foot>(1.0) * Conversion<foot>(1.0)), 0) \
+	DerivedUnitType(torr, pressure, torr, Conversion<atmosphere>(1.0 / 760.0), 0) \
+	DerivedUnitTypeWithMetricPrefixes(ampere_hour, charge, Ah, Conversion< ampere>(1.0)* Conversion<hour>(1.0), 0) \
+	DerivedUnitType(horsepower, power, hp, Conversion<watt>(7457.0 / 10.0), 0) \
+	DerivedUnitType(calorie, energy, cal, Conversion<joule>(4184.0 / 1000.0), 0) \
+	DerivedUnitType(watt_minute, energy, Wm, Conversion<watt>(1.0)* Conversion<minute>(1.0), 0) \
+	DerivedUnitTypeWithMetricPrefixes(watt_hour, energy, Wh, Conversion<watt>(1.0)* Conversion<hour>(1.0), 0) \
+	DerivedUnitType(watt_day, energy, Wd, Conversion<watt>(1.0)* Conversion<day>(1.0), 0) \
+	DerivedUnitType(british_thermal_unit, energy, BTU, Conversion<joule>(105505585262.0 / 100000000.0), 0) \
+	DerivedUnitType(british_thermal_unit_iso, energy, BTU_iso, Conversion<joule>(1055056.0 / 1000.0), 0) \
+	DerivedUnitType(british_thermal_unit_59, energy, BTU59, Conversion<joule>(1054804.0 / 1000.0), 0) \
+	DerivedUnitType(therm, energy, thm, Conversion<british_thermal_unit_59>(100000.0), 0) \
+	DerivedUnitType(foot_pound, energy, ftlbf, Conversion<joule>(13558179483314004.0 / 10000000000000000.0), 0) \
+	DerivedUnitType(square_foot, area, sq_ft, Conversion<foot>(1.0)* Conversion<foot>(1.0), 0) \
+	DerivedUnitType(square_inch, area, sq_in, Conversion<inch>(1.0)* Conversion<inch>(1.0), 0) \
+	DerivedUnitType(square_mile, area, sq_mi, Conversion<mile>(1.0)* Conversion<mile>(1.0), 0) \
+	DerivedUnitType(square_kilometer, area, sq_km, Conversion<kilometer>(1.0)* Conversion<kilometer>(1.0), 0) \
+	DerivedUnitType(hectare, area, ha, Conversion<square_meter>(1000.0), 0) \
+	DerivedUnitType(acre, area, ac, Conversion<square_foot>(43560.0), 0) \
+	DerivedUnitType(cubic_millimeter, volume, cu_mm, CUBED(Conversion<millimeter>(1.0)), 0) \
+	DerivedUnitType(cubic_kilometer, volume, cu_km, CUBED(Conversion<kilometer>(1.0)), 0) \
+	DerivedUnitTypeWithMetricPrefixes(liter, volume, L, CUBED(Conversion<decimeter>(1.0)), 0) \
+	DerivedUnitType(cubic_inch, volume, cu_in, CUBED(Conversion<inch>(1.0)), 0) \
+	DerivedUnitType(cubic_foot, volume, cu_ft, CUBED(Conversion<foot>(1.0)), 0) \
+	DerivedUnitType(cubic_yard, volume, cu_yd, CUBED(Conversion<yard>(1.0)), 0) \
+	DerivedUnitType(cubic_mile, volume, cu_mi, CUBED(Conversion<mile>(1.0)), 0) \
+	DerivedUnitTypeWithMetricPrefixes(gallon, volume, gal, Conversion<cubic_inch>(231.0), 0) \
+	DerivedUnitType(imperial_gallon, volume, igal, Conversion<gallon>(10.0 / 12.0), 0) \
+	DerivedUnitType(imperial_million_gallon, volume, IMG, Conversion<imperial_gallon>(1.0) * CalculateMetricPrefixV(mega), 0) \
+	DerivedUnitType(acre_foot, volume, ac_ft, Conversion<acre>(1.0)* Conversion<foot>(1.0), 0) \
+	DerivedUnitType(quart, volume, qt, Conversion<gallon>(0.25), 0) \
+	DerivedUnitType(pint, volume, pt, Conversion<quart>(0.5), 0) \
+	DerivedUnitType(cup, volume, c, Conversion<pint>(0.5), 0) \
+	DerivedUnitType(fluid_ounce, volume, fl_oz, Conversion<cup>(0.125), 0) \
+	DerivedUnitType(barrel, volume, bl, Conversion<gallon>(42.0), 0) \
+	DerivedUnitType(bushel, volume, bu, Conversion<cubic_inch>(215042.0 / 100.0), 0) \
+	DerivedUnitType(cord, volume, cord, Conversion<cubic_foot>(128.0), 0) \
+	DerivedUnitType(tablespoon, volume, tbsp, Conversion<fluid_ounce>(0.5), 0) \
+	DerivedUnitType(teaspoon, volume, tsp, Conversion<fluid_ounce>(1.0 / 6.0), 0) \
+	DerivedUnitType(pinch, volume, pinch, Conversion<teaspoon>(1.0 / 8.0), 0) \
+	DerivedUnitType(dash, volume, dash, Conversion<pinch>(1.0 / 2.0), 0) \
+	DerivedUnitType(drop, volume, drop, Conversion<fluid_ounce>(1.0 / 360.0), 0) \
+	DerivedUnitType(fifth, volume, fifth, Conversion<gallon>(0.2), 0) \
+	DerivedUnitType(dram, volume, dr, Conversion<fluid_ounce>(0.125), 0) \
+	DerivedUnitType(gill, volume, gi, Conversion<fluid_ounce>(4.0), 0) \
+	DerivedUnitType(peck, volume, pk, Conversion<bushel>(0.25), 0) \
+	DerivedUnitType(sack, volume, sacks, Conversion<bushel>(3.0), 0) \
+	DerivedUnitType(shot, volume, shots, Conversion<fluid_ounce>(3.0 / 2.0), 0) \
+	DerivedUnitType(strike, volume, strikes, Conversion<bushel>(2.0), 0) \
+	DerivedUnitType(metric_ton_per_second, fillrate, mTs, Conversion<megagram>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_minute, fillrate, mTm, Conversion<megagram>(1.0) / Conversion<minute>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_hour, fillrate, mTh, Conversion<megagram>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_day, fillrate, mTd, Conversion<megagram>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(metric_ton_per_year, fillrate, mTy, Conversion<megagram>(1.0) / Conversion<year>(1.0), 0) \
+	DerivedUnitType(cubic_meter_per_hour, flowrate, cmh, Conversion<cubic_meter>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(cubic_meter_per_day, flowrate, cmd, Conversion<cubic_meter>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(cubic_millimeter_per_second, flowrate, cmms, Conversion<cubic_millimeter>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitTypeWithMetricPrefixes(liter_per_second, flowrate, lps, Conversion<liter>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(liter_per_minute, flowrate, lpm, Conversion<liter>(1.0) / Conversion<minute>(1.0), 0) \
+	DerivedUnitType(liter_per_day, flowrate, lpd, Conversion<liter>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(megaliter_per_day, flowrate, Mlpd, Conversion<megaliter>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(cubic_inch_per_second, flowrate, cis, Conversion<cubic_inch>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(cubic_inch_per_hour, flowrate, cih, Conversion<cubic_inch>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(cubic_foot_per_second, flowrate, cfs, Conversion<cubic_foot>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(cubic_foot_per_hour, flowrate, cfh, Conversion<cubic_foot>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(gallon_per_second, flowrate, gps, Conversion<gallon>(1.0) / Conversion<second>(1.0), 0) \
+	DerivedUnitType(gallon_per_minute, flowrate, gpm, Conversion<gallon>(1.0) / Conversion<minute>(1.0), 0) \
+	DerivedUnitType(gallon_per_hour, flowrate, gph, Conversion<gallon>(1.0) / Conversion<hour>(1.0), 0) \
+	DerivedUnitType(gallon_per_day, flowrate, gpd, Conversion<gallon>(1.0) / Conversion<day>(1.0), 0) \
+	DerivedUnitType(gallon_per_year, flowrate, gpy, Conversion<gallon>(1.0) / Conversion<year>(1.0), 0) \
 	DerivedUnitType(imperial_million_gallon_per_second, flowrate, IMGS, Conversion<imperial_million_gallon>(1.0) / Conversion<second>(1.0), 0) \
 	DerivedUnitType(imperial_million_gallon_per_minute, flowrate, IMGM, Conversion<imperial_million_gallon>(1.0) / Conversion<minute>(1.0), 0) \
 	DerivedUnitType(imperial_million_gallon_per_hour, flowrate, IMGH, Conversion<imperial_million_gallon>(1.0) / Conversion<hour>(1.0), 0) \
@@ -1838,7 +2057,7 @@ template<typename LHS, typename RHS, bool multiplication = true> static constexp
             };
             constexpr uint16_t base_hash{ value::si_unit::calc_si_hash(new_si_unit_m[0], new_si_unit_m[1], new_si_unit_m[2], new_si_unit_m[3], new_si_unit_m[4], new_si_unit_m[5]) };
             constexpr double desired_ratio{ (LHS::conversion_translation + LHS::conversion_ratio) * (RHS::conversion_translation + RHS::conversion_ratio) };
-            DerivedUnitList;
+            CuratedUnitList;
         }
         else {
             constexpr std::array<double, 6> new_si_unit_m{
@@ -1851,7 +2070,7 @@ template<typename LHS, typename RHS, bool multiplication = true> static constexp
             };
             constexpr uint16_t base_hash = value::si_unit::calc_si_hash(new_si_unit_m[0], new_si_unit_m[1], new_si_unit_m[2], new_si_unit_m[3], new_si_unit_m[4], new_si_unit_m[5]);
             constexpr double desired_ratio{ (LHS::conversion_translation + LHS::conversion_ratio) / (RHS::conversion_translation + RHS::conversion_ratio) };
-            DerivedUnitList;
+            CuratedUnitList;
         }
     }
 };
@@ -1884,7 +2103,7 @@ template<typename LHS, typename RHS, bool multiplication = true> static constexp
             };
             constexpr uint16_t base_hash{ value::si_unit::calc_si_hash(new_si_unit_m[0], new_si_unit_m[1], new_si_unit_m[2], new_si_unit_m[3], new_si_unit_m[4], new_si_unit_m[5]) };
             constexpr double desired_ratio{ (LHS::conversion_translation + LHS::conversion_ratio) * (RHS::conversion_translation + RHS::conversion_ratio) };
-            DerivedUnitList;
+            CuratedUnitList;
         }
         else {
             constexpr std::array<double, 6> new_si_unit_m{
@@ -1897,7 +2116,7 @@ template<typename LHS, typename RHS, bool multiplication = true> static constexp
             };
             constexpr uint16_t base_hash = value::si_unit::calc_si_hash(new_si_unit_m[0], new_si_unit_m[1], new_si_unit_m[2], new_si_unit_m[3], new_si_unit_m[4], new_si_unit_m[5]);
             constexpr double desired_ratio{ (LHS::conversion_translation + LHS::conversion_ratio) / (RHS::conversion_translation + RHS::conversion_ratio) };
-            DerivedUnitList;
+            CuratedUnitList;
         }
     }
 };
@@ -1974,6 +2193,7 @@ template<typename LHS, typename RHS> using PredictType_AdditiveUnit_t = typename
         type& operator=(const type& rhs) noexcept { GL::value::TrySetTo<type, type>(*this, rhs); return *this; }; \
         type& operator=(type&& rhs) noexcept { GL::value::TrySetTo<type, type>(*this, std::forward<type>(rhs)); return *this; }; \
         ~type() noexcept = default; \
+        constexpr explicit operator float() const{ return load().m_bits2.val; }; \
         template<typename T, typename = std::enable_if_t<!std::is_same_v<type, std::decay_t<T>> && !std::is_arithmetic_v<std::decay_t<T>>>> constexpr type(const T& rhs) noexcept : value(GL::value::ConstructPackage<type, T>(rhs.load())) {}; \
         template<typename T> constexpr GL::PredictType_CompoundUnit_t<type, T, true> operator*(T const& rhs) const; \
         template<typename T> constexpr GL::PredictType_CompoundUnit_t<type, T, false> operator/(T const& rhs) const; \
@@ -1986,13 +2206,28 @@ template<typename LHS, typename RHS> using PredictType_AdditiveUnit_t = typename
         type operator--(int); \
         type& operator+=(type const& rhs); \
         type& operator-=(type const& rhs); \
-        template<typename T> bool operator==(T const& V) const; \
-        template<typename T> bool operator<(T const& V) const; \
-        template<typename T> bool operator<=(T const& V) const; \
-        template<typename T> bool operator>(T const& V) const; \
-        template<typename T> bool operator>=(T const& V) const; \
-        template<typename T> bool operator!=(T const& V) const; \
+        type& operator*=(GL::scalar const& RHS); \
+        type& operator/=(GL::scalar const& RHS); \
+        template<typename T> constexpr bool operator==(T const& V) const; \
+        template<typename T> constexpr bool operator<(T const& V) const; \
+        template<typename T> constexpr bool operator<=(T const& V) const; \
+        template<typename T> constexpr bool operator>(T const& V) const; \
+        template<typename T> constexpr bool operator>=(T const& V) const; \
+        template<typename T> constexpr bool operator!=(T const& V) const; \
+        constexpr type floor() const; \
+        constexpr type ceiling() const; \
+        constexpr type abs() const; \
+        constexpr type clamp(type min, type max) const; \
+        constexpr type round(GL::scalar magnitude = 1.0f) const; \
+        constexpr type max(type rhs) const; \
+        constexpr type min(type rhs) const; \
+        constexpr type mod(type rhs) const; \
+        constexpr type operator%(type const& rhs) const; \
+        template<typename T = type> constexpr scalar sin_fast() const; \
+        template<typename T = type> constexpr scalar cos_fast() const; \
+        template<typename T = type> constexpr scalar tan_fast() const; \
 	};
+
 #define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, prefix, p_abbreviation) \
     class prefix ## type final : public value { \
     friend class value; \
@@ -2014,6 +2249,7 @@ template<typename LHS, typename RHS> using PredictType_AdditiveUnit_t = typename
         prefix ## type& operator=(const prefix ## type& rhs) noexcept { GL::value::TrySetTo<prefix ## type, prefix ## type>(*this, rhs); return *this; }; \
         prefix ## type& operator=(prefix ## type&& rhs) noexcept { GL::value::TrySetTo<prefix ## type, prefix ## type>(*this, std::forward<prefix ## type>(rhs)); return *this; }; \
         ~prefix ## type() noexcept = default; \
+        constexpr explicit operator float() const{ return load().m_bits2.val; }; \
         template<typename T, typename = std::enable_if_t<!std::is_same_v<prefix ## type, std::decay_t<T>> && !std::is_arithmetic_v<std::decay_t<T>>>> constexpr prefix ## type(const T& rhs) noexcept : value(GL::value::ConstructPackage<prefix ## type, T>(rhs.load())) {}; \
         template<typename T> constexpr GL::PredictType_CompoundUnit_t<prefix ## type, T, true> operator*(T const& rhs) const; \
         template<typename T> constexpr GL::PredictType_CompoundUnit_t<prefix ## type, T, false> operator/(T const& rhs) const; \
@@ -2026,12 +2262,26 @@ template<typename LHS, typename RHS> using PredictType_AdditiveUnit_t = typename
         prefix ## type operator--(int); \
         prefix ## type& operator+=(prefix ## type const& rhs); \
         prefix ## type& operator-=(prefix ## type const& rhs); \
-        template<typename T> bool operator==(T const& V) const; \
-        template<typename T> bool operator<(T const& V) const; \
-        template<typename T> bool operator<=(T const& V) const; \
-        template<typename T> bool operator>(T const& V) const; \
-        template<typename T> bool operator>=(T const& V) const; \
-        template<typename T> bool operator!=(T const& V) const; \
+        prefix ## type& operator*=(GL::scalar const& RHS); \
+        prefix ## type& operator/=(GL::scalar const& RHS); \
+        template<typename T> constexpr bool operator==(T const& V) const; \
+        template<typename T> constexpr bool operator<(T const& V) const; \
+        template<typename T> constexpr bool operator<=(T const& V) const; \
+        template<typename T> constexpr bool operator>(T const& V) const; \
+        template<typename T> constexpr bool operator>=(T const& V) const; \
+        template<typename T> constexpr bool operator!=(T const& V) const; \
+        constexpr prefix ## type floor() const; \
+        constexpr prefix ## type ceiling() const; \
+        constexpr prefix ## type abs() const; \
+        constexpr prefix ## type clamp(prefix ## type min, prefix ## type max) const; \
+        constexpr prefix ## type round(GL::scalar magnitude = 1.0f) const; \
+        constexpr prefix ## type max(prefix ## type rhs) const; \
+        constexpr prefix ## type min(prefix ## type rhs) const; \
+        constexpr prefix ## type mod(prefix ## type rhs) const; \
+        constexpr prefix ## type operator%(prefix ## type const& rhs) const; \
+        template<typename T = type> constexpr scalar sin_fast() const; \
+        template<typename T = type> constexpr scalar cos_fast() const; \
+        template<typename T = type> constexpr scalar tan_fast() const; \
 	};
 DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMetricPrefixes() and DerivedUnitType() for all units. Change those macro definitions to change the implimentations. 
 #undef DerivedUnitTypeWithMetricPrefix
@@ -2052,7 +2302,7 @@ static __forceinline constexpr value::package value::compound_units_partial_cons
         using lhs_cat = typename LHS::_category;
         if constexpr (multiplication) {
             if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>>) {
-                static impl_unit* _impl_unit{ nullptr };
+                static impl_unit* _impl_unit = nullptr;
                 if (_impl_unit == nullptr) {
                     _impl_unit = (+[]() -> impl_unit* {
                         constexpr std::array<double, 6> new_si_unit_m{
@@ -2092,7 +2342,7 @@ static __forceinline constexpr value::package value::compound_units_partial_cons
         }
         else {
             if constexpr (std::is_same_v<GL::value, GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>>) {
-                static impl_unit* _impl_unit{ nullptr };
+                static impl_unit* _impl_unit = nullptr;
                 if (_impl_unit == nullptr) {
                     _impl_unit = (+[]() -> impl_unit* {
                         constexpr std::array<double, 6> new_si_unit_m{
@@ -2209,48 +2459,77 @@ static __forceinline constexpr value::package value::compound_units_partial_cons
             } \
         } \
     }; \
-    __forceinline constexpr type type::operator-() const { \
-        return type(GL::value::package(GL::value::package::bitset2{ unit_hash, -load().m_bits2.val })); \
-    }; \
+    __forceinline constexpr type type::operator-() const { return type(GL::value::package(GL::value::package::bitset2{ unit_hash, -load().m_bits2.val })); }; \
     __forceinline type& type::operator++(){ (void)Update([](float init) -> float { return init + 1; }); return *this; }; \
     __forceinline type& type::operator--(){ (void)Update([](float init) -> float { return init - 1; }); return *this; }; \
     __forceinline type& type::operator+=(type const& rhs){ (void)Update([v = (float)rhs](float init) -> float { return init + v; }); return *this; }; \
     __forceinline type& type::operator-=(type const& rhs){ (void)Update([v = (float)rhs](float init) -> float { return init -+ v; }); return *this; }; \
     __forceinline type type::operator++(int){ return type(Update([](float init) -> float { return init + 1; })); }; \
     __forceinline type type::operator--(int){ return type(Update([](float init) -> float { return init - 1; })); }; \
-    template<typename T> __forceinline bool type::operator==(T const& V) const { \
+    __forceinline type& type::operator*=(GL::scalar const& RHS) { \
+        (void)UpdatePackage([rhs = RHS.load()](package Old) -> package { \
+            return compound_units_partial_constexpr< type, GL::scalar, true >(Old, rhs); \
+        }); return *this; \
+    }; \
+    __forceinline type& type::operator/=(GL::scalar const& RHS) { \
+        (void)UpdatePackage([rhs = RHS.load()](package Old)->package { \
+            return compound_units_partial_constexpr< type, GL::scalar, false >(Old, rhs); \
+        }); return *this; \
+    }; \
+    template<typename T> __forceinline constexpr bool type::operator==(T const& V) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
-            return do_comparison_partial_constexpr<type, T>(+[](float const& lhs, float const& rhs) -> bool { return std::abs(lhs - rhs) < 0.000001; }, this->load(), V.load()); \
+            return GL::cmath::constexpr_abs(load().m_bits2.val - cast_partial_constexpr<T, type>(V.load()).m_bits2.val) < 0.000001f; \
         } \
         else { \
             return do_comparison([](float const& lhs, float const& rhs) -> bool { return std::abs(lhs - rhs) < 0.000001; }, *this, V); \
         } \
     }; \
-    template<typename T> __forceinline bool type::operator<(T const& V) const { \
+    template<typename T> __forceinline constexpr bool type::operator<(T const& V) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
-            return do_comparison_partial_constexpr<type, T>(+[](float const& lhs, float const& rhs) -> bool { return lhs < rhs; }, this->load(), V.load()); \
+            return load().m_bits2.val < cast_partial_constexpr<T, type>(V.load()).m_bits2.val; \
         } \
         else { \
             return do_comparison(+[](float const& lhs, float const& rhs) -> bool { return lhs < rhs; }, *this, V); \
         } \
     }; \
-    template<typename T> __forceinline bool type::operator<=(T const& V) const { \
+    template<typename T> __forceinline constexpr bool type::operator<=(T const& V) const { \
         if constexpr (std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>){ \
-            return do_comparison_partial_constexpr<type, T>(+[](float const& lhs, float const& rhs) -> bool { return lhs <= rhs; }, this->load(), V.load()); \
+            return load().m_bits2.val <= cast_partial_constexpr<T, type>(V.load()).m_bits2.val; \
         } \
         else { \
             return do_comparison(+[](float const& lhs, float const& rhs) -> bool { return lhs <= rhs; }, *this, V); \
         } \
     }; \
-    template<typename T> __forceinline bool type::operator>(T const& V) const { \
+    template<typename T> __forceinline constexpr bool type::operator>(T const& V) const { \
         return !operator<=(V); \
     }; \
-    template<typename T> __forceinline bool type::operator>=(T const& V) const { \
+    template<typename T> __forceinline constexpr bool type::operator>=(T const& V) const { \
         return !operator<(V); \
     }; \
-    template<typename T> __forceinline bool type::operator!=(T const& V) const { \
+    template<typename T> __forceinline constexpr bool type::operator!=(T const& V) const { \
         return !operator==(V); \
-    };
+    }; \
+    __forceinline constexpr type type::floor() const { return type(GL::value::package(GL::value::package::bitset2{ unit_hash, GL::cmath::constexpr_floor(load().m_bits2.val) })); }; \
+    __forceinline constexpr type type::ceiling() const { return type(GL::value::package(GL::value::package::bitset2{ unit_hash, GL::cmath::constexpr_floor(load().m_bits2.val + 1.0f) })); }; \
+    __forceinline constexpr type type::abs() const { return type(GL::value::package(GL::value::package::bitset2{ unit_hash, GL::cmath::constexpr_abs(load().m_bits2.val) })); }; \
+    __forceinline constexpr type type::clamp(type min, type max) const { return type(GL::value::package(GL::value::package::bitset2{ unit_hash, GL::cmath::constexpr_clamp(load().m_bits2.val, min.load().m_bits2.val, max.load().m_bits2.val) })); }; \
+    __forceinline constexpr type type::round(GL::scalar magnitude) const { return type(GL::value::package(GL::value::package::bitset2{ unit_hash, GL::cmath::constexpr_floor((load().m_bits2.val / magnitude.load().m_bits2.val)+0.5f)*magnitude.load().m_bits2.val })); }; \
+    __forceinline constexpr type type::max(type rhs) const { return type(GL::value::package(GL::value::package::bitset2{ unit_hash, (load().m_bits2.val > rhs.load().m_bits2.val) ? load().m_bits2.val : rhs.load().m_bits2.val })); }; \
+    __forceinline constexpr type type::min(type rhs) const { return type(GL::value::package(GL::value::package::bitset2{ unit_hash, (load().m_bits2.val < rhs.load().m_bits2.val) ? load().m_bits2.val : rhs.load().m_bits2.val })); }; \
+    __forceinline constexpr type type::mod(type rhs) const{ return *this - (*this / rhs).floor() * rhs; }; \
+    __forceinline constexpr type type::operator%(type const& rhs) const{ return mod(rhs); }; \
+    template<typename T> __forceinline constexpr scalar type::sin_fast() const { \
+        if constexpr (type::unit_hash == GL::radian::unit_hash) return GL::cmath::constexpr_sin(load().m_bits2.val); \
+        else if constexpr (type::unit_hash == GL::degree::unit_hash) return GL::cmath::constexpr_sin(load().m_bits2.val * (float)GL::degree::conversion_ratio); \
+        else static_assert(false, "Provided type must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type"); \
+    }; \
+    template<typename T> __forceinline constexpr scalar type::cos_fast() const { \
+        if constexpr (type::unit_hash == GL::radian::unit_hash) return GL::cmath::constexpr_sin(load().m_bits2.val + 3.141592653589793238462643383279502884197169399375105820974944f / 2.0f); \
+        else if constexpr (type::unit_hash == GL::degree::unit_hash) return GL::cmath::constexpr_sin((load().m_bits2.val * (float)GL::degree::conversion_ratio) + 3.141592653589793238462643383279502884197169399375105820974944f / 2.0f); \
+        else static_assert(false, "Provided type must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type"); \
+    }; \
+    template<typename T> __forceinline constexpr scalar type::tan_fast() const { const scalar s = sin_fast(); const scalar c = GL::cmath::constexpr_sqrt(1.0f - ((float)s * (float)s)); return s / c; };
+
 #define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, translation, prefix, p_abbreviation) \
     DerivedUnitType(prefix ## type, category, p_abbreviation ## abbreviation, ratio, translation);
 DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMetricPrefixes() and DerivedUnitType() for all units. Change thosse macro definitions to change the implimentations. 
@@ -2322,6 +2601,11 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
                 pi() {
                 return _pi;
             };
+            /* PI (equal to 3.14159...) */
+            static constexpr GL::scalar
+                pi_n() {
+                return _pi;
+            };
 #pragma pop_macro("pi")
 
             /* equal to 90 degrees */
@@ -2363,21 +2647,21 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
             };
         };
 
-        __forceinline GL::value value::sin() const {
+        __forceinline GL::scalar value::sin() const {
             value::package copied = this->packed;
             if (copied.m_bits.si_unit == 0) {
                 throw std::runtime_error(GL::string("Provided type ('" + abbreviation(copied) + "') must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type").to_string());
             }
             return std::sin(GL::radian(GL::value(copied)).operator float());
         };
-        __forceinline GL::value value::cos() const {
+        __forceinline GL::scalar value::cos() const {
             value::package copied = this->packed;
             if (copied.m_bits.si_unit == 0) {
                 throw std::runtime_error(GL::string("Provided type ('" + abbreviation(copied) + "') must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type").to_string());
             }
             return std::cos(GL::radian(GL::value(copied)).operator float());
         };
-        __forceinline GL::value value::tan() const {
+        __forceinline GL::scalar value::tan() const {
             value::package copied = this->packed;
             if (copied.m_bits.si_unit == 0) {
                 throw std::runtime_error(GL::string("Provided type ('" + abbreviation(copied) + "') must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type").to_string());
@@ -2399,7 +2683,21 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
             value::confirm_is_scalar(copied);
             return GL::radian(std::atan(copied.m_bits.val));
         };
-
+        __forceinline scalar value::sin_fast() const {
+            value::package copied = load();
+            if (copied.m_bits2.unit_hash == GL::radian::unit_hash) {
+                return GL::cmath::constexpr_sin(copied.m_bits2.val);
+            }
+            else if (copied.m_bits2.unit_hash == GL::degree::unit_hash) {
+                return GL::cmath::constexpr_sin(copied.m_bits2.val * (float)GL::degree::conversion_ratio);
+            }
+            else {
+                if (copied.m_bits.si_unit == 0) {
+                    throw std::runtime_error(GL::string("Provided type ('" + abbreviation(copied) + "') must be convertable to radians for trig functions, and may not be scalar due to ambiguity of the type").to_string());
+                }
+                return std::sin(GL::radian(GL::value(std::move(copied))).operator float());
+            }
+        };
 
     };
 
