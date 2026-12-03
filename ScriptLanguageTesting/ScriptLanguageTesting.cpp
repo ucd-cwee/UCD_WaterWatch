@@ -266,19 +266,20 @@ static_assert((50_ft % 9_ft) == GL::scalar(50 % 9), "Required for units to work 
 static_assert(GL::mile(GL::constants::c() * 1_yr) == GL::millimeter(GL::constants::c() * 1_yr), "Required for units to work in a constexpr fashion");
 static_assert(1_slug_per_cu_ft * GL::cubic_foot(1_IMGH * 1_hr) == 1_slug_per_cu_ft * (1_IMGH * -1_hr).abs(), "Required for units to work in a constexpr fashion");
 
-static constexpr auto xyzwabc = GL::constants::pi().sin_fast();
-static constexpr auto xyzwabc2 = (GL::constants::pi() * 2.0f).cos_fast();
-static constexpr auto xyzwabc3 = (GL::constants::pi() * 0.55f).tan_fast();
+static constexpr GL::scalar zero = GL::constants::pi().sin_fast();
+static constexpr GL::scalar one = (GL::constants::pi() * 2.0_n).cos_fast();
+static constexpr GL::scalar six_point_three_one_three = (GL::constants::pi() * 0.55_n).tan_fast();
+static constexpr GL::scalar zero_point_zero_eight_seven = (5_deg).sin_fast();
 
 static constexpr GL::kilowatt energy_generation_potential(GL::gallon_per_minute const& flowrate, GL::foot const& headloss) {
-    constexpr auto sub_mult = GL::constants::d() * (100.0_n / 131.0_n);
-    return flowrate * sub_mult * (GL::constants::g() * 1_s * headloss) / 1_s; // the 1_s multiplication and division is to allow the constexpr to determine the unit types.
+    constexpr auto sub_mult = GL::constants::d() * (100.0_n / 131.0_n) * GL::constants::g();
+    return flowrate * sub_mult * headloss;
 };
 static constexpr GL::square_foot SurfaceAreaCircle(GL::foot Diameter) {
     return Diameter * Diameter * GL::constants::pi_n() * 0.25_n;
 };
 static constexpr GL::gallon VolumeCylinder(GL::foot Diameter_feet, GL::foot Height_feet) {
-    return SurfaceAreaCircle(Diameter_feet) * Height_feet; // converts from cubic_foot_t to gallon_t auto-magically. 
+    return SurfaceAreaCircle(Diameter_feet) * Height_feet;
 };
 static constexpr GL::feet_per_hour Cylinder_FlowRate_to_LevelRate(GL::gallon_per_minute FlowRate, GL::foot Diameter) {
     return GL::cubic_foot_per_hour(FlowRate) / SurfaceAreaCircle(Diameter);
@@ -312,6 +313,45 @@ static GL::scalar EquivalentPipeRoughness(GL::inch desiredDiameter, GL::foot pip
 
 static constexpr GL::kilowatt xyzwabc4 = energy_generation_potential(1000_gpm, 200_ft);
 static constexpr GL::pounds_per_square_inch xyzwabc5 = Head_to_Pressure(498.86_ft, 400_ft);
+
+static constexpr auto dbl_0 = 501.1515151515;
+static constexpr auto uint_0 = GL::cmath::constexpr_double_to_uint64(dbl_0);
+static constexpr auto dbl1 = GL::cmath::constexpr_uint64_to_double(uint_0);
+static constexpr auto uint_1 = GL::cmath::constexpr_double_to_uint64(dbl1);
+static constexpr auto dbl2 = GL::cmath::constexpr_uint64_to_double(uint_1);
+
+static constexpr auto abc12 = 100_gpm * 10_gal;
+static constexpr auto abc12b = decltype(abc12)(100.0f) / 10_gal;
+namespace GL {
+    using square_foot_per_second = decltype(10_sq_ft / 1_s);
+    using square_ft_per_cfs = decltype(10_sq_ft / 1_cfs);
+    using cfs_per_ft = decltype(1_cfs / 1_ft);
+    using square_cfs_per_ft = decltype(1_cfs * (1_cfs / 1_ft));
+    using ft_per_cfs = decltype(1_ft / 1_cfs);    
+    using kg_per_cu_m = decltype(1_kg / 1_cu_m);
+};
+static constexpr auto Testing = GL::cubic_foot_per_second(GL::cfs_per_ft(1.0f) * GL::meter(1_ft));
+static constexpr GL::newton DragForce = 0.5_n * (1.225_kg_per_cu_m * 30_mps) * (30_mps * 0.24_n * 2.3_sq_m);
+static constexpr GL::watt PowerWatts = DragForce * 30_mps;
+static constexpr auto tempTest = 1_ac * 1_ft;
+static constexpr GL::cubic_foot_per_second Q_STAGNANT = 0.005_gpm;     // 0.005 gpm = 1.114e-5 cfs
+
+// decltype(abc12)::_category::unitType_m
+
+//static constexpr auto abc12 = GL::kelvin(GL::celsius(10)) / GL::kelvin(GL::celsius(1));
+//static constexpr auto abc12 = GL::celsius(10) / GL::celsius(1);
+//static constexpr auto abc13 = GL::celsius(GL::kelvin(10)) / GL::celsius(GL::kelvin(1));
+//static constexpr auto abc14 = GL::celsius(GL::fahrenheit(10)) / GL::celsius(GL::fahrenheit(1));
+//
+//static constexpr auto abc14 = 1_degC / 1_degK;
+////
+//static constexpr auto abc123456 = GL::joule_per_kilogram_celsius(4'184) * GL::fahrenheit(1_degC);
+//static constexpr GL::scalar moles = 2;
+//static constexpr auto test = 300_degK * 1.0;
+//static constexpr GL::pascals abc123456 = (moles * (8.314_J * (300_degK / 1_degK))) / 0.01_cu_m;
+
+
+
 
 int main() {
     // pre-warm the thread
@@ -356,6 +396,9 @@ int main() {
 #endif
         ::Sleep(1000);
 
+        // GL::fahrenheit(100) * 
+
+
         for (GL::foot L = 999_ft; L > 1_ft; L -= 1_ft) {
             auto eq_diam = EquivalentPipeDiameter_ConstantFlow(L, 1000_ft - L, 8_in, 12_in);
             std::cout << eq_diam << std::endl;
@@ -363,10 +406,10 @@ int main() {
             std::cout << std::endl;
         }
 
-        if (GL::parallel::async(0, 1'000, [](size_t i) -> GL::acre_foot {
-            return 0.0f;                         
-        }).get() != 0_ac_ft) std::cout << "MATH AINT MATHIN #1\n";
-        sizeof(GL::parallel::impl::job_argument);
+        if (auto LHS = GL::any::instance(0_ft); GL::parallel::async(0, 1'000, [](size_t i, GL::any const& lhs) -> GL::any {
+            ++lhs.cast<GL::foot>();
+            return lhs;
+        }, LHS).get().cast<GL::foot>() != 1'000_ft) std::cout << "MATH AINT MATHIN #1\n";
 
         using namespace GL::literals;
         std::cout << 10_n << std::endl;        
@@ -384,7 +427,7 @@ int main() {
         std::cout << GL::mile(1.0_sq_mi / GL::foot(1_mi)) << std::endl;
         std::cout << 100.0_sq_ft / 10_ft << std::endl;
         std::cout << GL::fahrenheit(100_degC) + 100_degC << std::endl;
-
+        // 0.234881 / 0.033554 
         if (1){
             auto LHS = GL::any::instance(10_ft);
             auto RHS = GL::any::instance(20_ac);        
@@ -403,6 +446,7 @@ int main() {
                 if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
             }).wait();
         }
+        // 0.167772 / 0.033554
         if (1){
             auto LHS = GL::any::instance(10_ft);
             auto RHS = GL::any::instance(20_ac);        
@@ -421,6 +465,7 @@ int main() {
                 if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
             }).wait();
         }
+        // 0.067109 / 0.033554
         if (1){
             auto LHS = GL::any::instance(10_m);
             auto RHS = GL::any::instance(20_sq_m);        
@@ -439,6 +484,7 @@ int main() {
                 if (result != 200_cu_m) std::cout << "MATH AINT MATHIN #3\n";
             }).wait();
         }
+        // 0.033554 / 0.033554
         if (1){
             auto LHS = GL::any::instance(10.0);
             auto RHS = GL::any::instance(20.0);        
@@ -455,25 +501,6 @@ int main() {
                 GL::nanosecond t1((long double)GL::clock::ns());
                 std::cout << GL::second(t1 - t0) << std::endl;
                 if (result != 200.0) std::cout << "MATH AINT MATHIN #4\n";
-            }).wait();
-        }
-        
-        if (1){
-            auto LHS = GL::any::instance(10_ft);
-            auto RHS = GL::any::instance(20_ac);        
-            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
-                return GL::nanosecond((long double)GL::clock::ns());
-            });
-            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
-                switch (i % 3) {
-                case 1:   return GL::value(LHS) * RHS;
-                case 2:   return GL::value(LHS) * GL::value(RHS);
-                default:  return LHS * RHS;
-                }
-            }, LHS, RHS).and_then(job1, [](GL::acre_foot const& result, GL::nanosecond const& t0) {
-                GL::nanosecond t1((long double)GL::clock::ns());
-                std::cout << GL::second(t1 - t0) << std::endl;
-                if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
             }).wait();
         }
 
