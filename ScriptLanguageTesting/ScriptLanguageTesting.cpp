@@ -326,7 +326,7 @@ namespace GL {
     using square_foot_per_second = decltype(10_sq_ft / 1_s);
     using square_ft_per_cfs = decltype(10_sq_ft / 1_cfs);
     using cfs_per_ft = decltype(1_cfs / 1_ft);
-    using square_cfs_per_ft = decltype(1_cfs * (1_cfs / 1_ft));
+    using square_cfs_per_ft = decltype(cfs_per_ft(1.0) * cfs_per_ft(1.0));
     using ft_per_cfs = decltype(1_ft / 1_cfs);    
     using kg_per_cu_m = decltype(1_kg / 1_cu_m);
 };
@@ -336,21 +336,47 @@ static constexpr GL::watt PowerWatts = DragForce * 30_mps;
 static constexpr auto tempTest = 1_ac * 1_ft;
 static constexpr GL::cubic_foot_per_second Q_STAGNANT = 0.005_gpm;     // 0.005 gpm = 1.114e-5 cfs
 
-// decltype(abc12)::_category::unitType_m
+static constexpr GL::square_foot constexpr_pow_example = (10_sq_ft / GL::meter(1_ft)).constexpr_pow(2_exp);
+static constexpr GL::square_foot constexpr_pow_example2 = (10_m).constexpr_pow(2_exp);                                                                                                                                                  
+static constexpr GL::foot constexpr_pow_example3 = (100_sq_ft).constexpr_pow(GL::literals::exponent_t<GL::cmath::constexpr_double_to_uint64(0.5)>{});
+static constexpr GL::second constexpr_pow_example4 = (10_Hz).constexpr_pow(-1_exp);
+static constexpr GL::meter constexpr_pow_example5 = (1.0_n / (10_m * 10_m)).constexpr_pow(-0.5_exp);
+static constexpr GL::hertz constexpr_pow_example6 = (10_Hz * 10_Hz).constexpr_pow(0.5_exp);
+static constexpr GL::hertz constexpr_pow_example7 = ((10_Hz * 10_Hz) / 1.0_n).constexpr_pow(0.5_exp);
 
-//static constexpr auto abc12 = GL::kelvin(GL::celsius(10)) / GL::kelvin(GL::celsius(1));
-//static constexpr auto abc12 = GL::celsius(10) / GL::celsius(1);
-//static constexpr auto abc13 = GL::celsius(GL::kelvin(10)) / GL::celsius(GL::kelvin(1));
-//static constexpr auto abc14 = GL::celsius(GL::fahrenheit(10)) / GL::celsius(GL::fahrenheit(1));
-//
-//static constexpr auto abc14 = 1_degC / 1_degK;
-////
-//static constexpr auto abc123456 = GL::joule_per_kilogram_celsius(4'184) * GL::fahrenheit(1_degC);
-//static constexpr GL::scalar moles = 2;
-//static constexpr auto test = 300_degK * 1.0;
-//static constexpr GL::pascals abc123456 = (moles * (8.314_J * (300_degK / 1_degK))) / 0.01_cu_m;
-
-
+static constexpr GL::scalar unitScalar = 1;
+static constexpr GL::scalar dis = 0.04 / 12.0; // discount rate
+static constexpr GL::scalar g = 0.025 / 12.0; //growth rate
+static constexpr GL::scalar inflation = 0.025 / 12.0;
+static constexpr GL::scalar leak_reduction_eta = 0; // 0 ONLY WE ASSUME ALL LEAKS FIXED AT TIME 0 SO NO LEAKAGE REMAINING
+static constexpr GL::scalar do_nothing_eta = 1.0; // set to 1 to include the benefits of the initial survey and repair over the study period
+static constexpr GL::scalar w_prv = 0.025 / 12.0;
+// static constexpr scalar_t N_PRV = 20.0;
+static constexpr GL::scalar w_pat = 0.025 / 12;
+// static constexpr scalar_t N_PAT = 20.0;
+static constexpr GL::scalar w_E = 0.025 / 12;
+static constexpr decltype(1_n / 1_kWh) Ce = 0.12; // $ / KWh
+static constexpr decltype(1_n / 1_gal) Cvp = 682.6732941_n / 1_ac_ft; // 0.001215862; // $ / gallon
+static constexpr decltype(1_MG / 1_mnth) connectionLeakRate = 4_gpd;
+static constexpr decltype((1_MG / 1_mnth) / 1_mi) SystemLeakRatePerMile = connectionLeakRate * ((92950900.0 / 4.0) / 365.0) / 852.95_mi;
+static constexpr GL::scalar PercRigid = 0.75;
+static constexpr GL::scalar w_F = 0.025 / 12.0;
+static constexpr GL::scalar w_M = 0.025 / 12.0;
+static constexpr GL::scalar w_su = 0.025 / 12.0;
+static constexpr decltype(1_MG / 1_mnth)  L = 500000.00_gal / 1_yr; // flowrate per leak average(gal / year) / months per year = gal / month
+static constexpr GL::scalar	Calr = 5340.7; // cost per leak to repair
+static constexpr GL::scalar Dldr = 1; // true positive rate for leak detection, cannot find for Marin in Amanda's data
+template <int months, typename T> static constexpr T Get_F_Given_P(T input, GL::scalar rate) {
+    return input* (rate + 1.0_n).constexpr_pow(GL::literals::exponent_t<GL::cmath::constexpr_double_to_uint64(months)>{});
+};
+static constexpr decltype(1_n / 1_mi) M = Get_F_Given_P<1 * 12, decltype(1_n / 1_mi)>(605_n / 1_mi, w_M);
+static constexpr GL::scalar F = Get_F_Given_P<1 * 12, GL::scalar>(Calr / Dldr, w_F); // adjust for one year, 2022 publication
+static constexpr GL::scalar ICF = 1.3_n; // # infrastructure condition factor
+static constexpr GL::scalar ILI = 1.1_n; // # infrastructure leakage index
+static constexpr GL::scalar N1 = 1.5_n - (1.0_n - (2.0_n / 3.0_n) * (ICF / ILI)) * PercRigid;
+static constexpr decltype(SystemLeakRatePerMile) LeakRatePerMile = connectionLeakRate * ((92950900.0_n / 4.0_n) / 365.0_n) / 852.95_mi;
+static constexpr auto PowExample = (100_psi).constexpr_pow(GL::literals::exponent_t<GL::cmath::constexpr_double_to_uint64((double)(float)N1)>{}).round(5);
+static constexpr GL::cfs_per_ft ConversionExample = (GL::cfs_per_ft(100) * GL::cfs_per_ft(1.0) - GL::square_cfs_per_ft(1.0)).constexpr_pow(0.5_exp);
 
 
 int main() {
