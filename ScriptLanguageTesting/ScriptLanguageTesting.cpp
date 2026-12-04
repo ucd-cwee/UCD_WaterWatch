@@ -314,6 +314,31 @@ static GL::scalar EquivalentPipeRoughness(GL::inch desiredDiameter, GL::foot pip
 static constexpr GL::kilowatt xyzwabc4 = energy_generation_potential(1000_gpm, 200_ft);
 static constexpr GL::pounds_per_square_inch xyzwabc5 = Head_to_Pressure(498.86_ft, 400_ft);
 
+/* Approximation based on regression. Source: www.ewra.net/ew/pdf/EW_2017_58_74.pdf : Note that this formula is not reliable, and quickly does not align with expectations. */
+static constexpr GL::scalar PipeRoughnessConversion_HW_to_DW(GL::scalar HW_roughness) {
+    return (1.5_n).min((0.028_n).max(
+        (-0.0000028183185026_n * HW_roughness.constexpr_pow(4_exp))
+        + (0.0014243470892602_n * HW_roughness.constexpr_pow(3_exp))
+        + (-0.267451030006944_n * HW_roughness.constexpr_pow(2_exp))
+        + (22.072188172073_n * HW_roughness)
+        + (-673.672526526534_n)
+    ));
+};
+/* Approximation based on regression. Source: www.ewra.net/ew/pdf/EW_2017_58_74.pdf : Note that this formula is not reliable, and quickly does not align with expectations. */
+static constexpr GL::scalar PipeRoughnessConversion_DW_to_HW(GL::scalar DW_roughness) {
+    return (170_n).min((50_n).max(
+        (-28.845364406152_n * DW_roughness.constexpr_pow(4_exp))
+        + (34.250225016229_n * DW_roughness.constexpr_pow(3_exp))
+        + (-62.591795817284_n * DW_roughness.constexpr_pow(2_exp))
+        + (103.276842824486_n * DW_roughness)
+        + (-149.373579659483_n)
+    ));
+};
+
+static constexpr auto HW_roughness = 70_n;
+static constexpr auto DW_roughness = PipeRoughnessConversion_HW_to_DW(HW_roughness);
+static constexpr auto HW_roughness2 = PipeRoughnessConversion_DW_to_HW(DW_roughness);
+
 static constexpr auto dbl_0 = 501.1515151515;
 static constexpr auto uint_0 = GL::cmath::constexpr_double_to_uint64(dbl_0);
 static constexpr auto dbl1 = GL::cmath::constexpr_uint64_to_double(uint_0);
@@ -379,6 +404,16 @@ static constexpr auto PowExample = (100_psi).constexpr_pow(GL::literals::exponen
 static constexpr GL::cfs_per_ft ConversionExample = (GL::cfs_per_ft(100) * GL::cfs_per_ft(1.0) - GL::square_cfs_per_ft(1.0)).constexpr_pow(0.5_exp);
 
 
+static constexpr auto example123 = 2_kg * 4_JpkgC * (80_degC - 20_degC);
+
+static constexpr auto fluid_dynamic_viscosity = 0.001_Pa * 1_s;
+static constexpr GL::meter fluid_channel_height = 1_cm;
+static constexpr auto fluid_pressure_gradient = -4_Pa / 1_m;
+constexpr auto fluid_velocity(GL::meter y) {
+    return (1.0_n / (2.0_n * fluid_dynamic_viscosity)) * (fluid_pressure_gradient) * (y.constexpr_pow(2_exp) - (fluid_channel_height * y));
+};
+static constexpr auto fluid_velocity_h = fluid_velocity(fluid_channel_height / 2_n);
+
 int main() {
     // pre-warm the thread
     if (1) {
@@ -422,9 +457,6 @@ int main() {
 #endif
         ::Sleep(1000);
 
-        // GL::fahrenheit(100) * 
-
-
         for (GL::foot L = 999_ft; L > 1_ft; L -= 1_ft) {
             auto eq_diam = EquivalentPipeDiameter_ConstantFlow(L, 1000_ft - L, 8_in, 12_in);
             std::cout << eq_diam << std::endl;
@@ -453,6 +485,7 @@ int main() {
         std::cout << GL::mile(1.0_sq_mi / GL::foot(1_mi)) << std::endl;
         std::cout << 100.0_sq_ft / 10_ft << std::endl;
         std::cout << GL::fahrenheit(100_degC) + 100_degC << std::endl;
+
         // 0.234881 / 0.033554 
         if (1){
             auto LHS = GL::any::instance(10_ft);
@@ -460,7 +493,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            job1.then(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
                 switch (i % 3) {
                 case 1:   return GL::value(LHS) * RHS;
                 case 2:   return GL::value(LHS) * GL::value(RHS);
@@ -479,7 +512,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            job1.then(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
                 switch (i % 3) {
                 case 1:   return GL::inch(LHS) * RHS;
                 case 2:   return GL::inch(LHS) * GL::square_foot(RHS);
@@ -498,7 +531,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
+            job1.then(0, 1'000'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
                 switch (i % 3) {
                 case 1:   return GL::meter(LHS) * RHS;
                 case 2:   return GL::meter(LHS) * GL::square_meter(RHS);
@@ -517,12 +550,42 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
+            job1.then(0, 1'000'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
                 switch (i % 3) {
-                case 1:   return float(LHS) * RHS;
-                case 2:   return float(LHS) * float(RHS);
+                case 1:   return (double)(float(LHS) * RHS);
+                case 2:   return (double)(float(LHS) * float(RHS));
                 default:  return LHS * RHS;
                 }
+            }, LHS, RHS).and_then(job1, [](double const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+                if (result != 200.0) std::cout << "MATH AINT MATHIN #4\n";
+            }).wait();
+        }        
+        // 0.067109 / 0.033554
+        if (1){
+            auto LHS = GL::any::instance(10_m);
+            auto RHS = GL::any::instance(20_sq_m);        
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 1'000'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
+                return LHS * RHS;
+            }, LHS, RHS).and_then(job1, [](GL::cubic_meter const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+                if (result != 200_cu_m) std::cout << "MATH AINT MATHIN #3\n";
+            }).wait();
+        }
+        // 0.033554 / 0.033554
+        if (1){
+            auto LHS = GL::any::instance(10.0);
+            auto RHS = GL::any::instance(20.0);        
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 1'000'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
+                return LHS * RHS;
             }, LHS, RHS).and_then(job1, [](double const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());
                 std::cout << GL::second(t1 - t0) << std::endl;

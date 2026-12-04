@@ -66,9 +66,6 @@ namespace GL {
 #undef DerivedUnitTypeWithMetricPrefix
 #undef DerivedUnitType
 
-
-
-
 #endif
 
 };
