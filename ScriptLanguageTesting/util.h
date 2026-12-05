@@ -1,6 +1,4 @@
 #pragma once
-#pragma hdrstop
-
 #ifndef NOMINMAX 
 #define NOMINMAX
 #endif
@@ -13,215 +11,7 @@
 #include <mutex>
 #include <shared_mutex>
 #include <functional>
-
-namespace GL {
-    void* malloc(size_t bytes);
-    void mfree(void* ptr);
-    template<typename T, typename... Args> __forceinline static T* alloc(Args&&... args) {
-        T* out = reinterpret_cast<T*>(malloc(sizeof(T)));
-        if constexpr ((!std::is_pod_v<T>) || (sizeof...(args) > 0)) {
-            new (out) T(std::forward<Args>(args)...);
-        }
-        return out;
-    };
-    template<typename T> __forceinline static void free(T* p) {
-        if constexpr (!std::is_pod_v<T>) {
-            p->~T();
-        }
-        mfree(p);
-    };
-};
-
-
-#include "basic_atomic_allocator.h"
 #include <boost/type_index.hpp>
-
-// Good Language namespace
-namespace GL {
-    using type_hash_t = unsigned long;
-
-    namespace interlocked {
-        template <typename T> __forceinline bool compare_exchange(T& rhs, T compare, T exchange) {
-            if constexpr (std::is_pointer_v<T>) {
-                return InterlockedCompareExchangePointerNoFence(reinterpret_cast<volatile PVOID*>(&rhs), exchange, compare) == compare;
-            }
-            else if constexpr (std::is_same_v<size_t, T>) {
-                return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile size_t*>(&rhs), exchange, compare) == compare;
-            }
-            else if constexpr (std::is_same_v<long long, T>) {
-                return InterlockedCompareExchangeNoFence64(reinterpret_cast<volatile long long*>(&rhs), exchange, compare) == compare;
-            }
-            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
-                return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile unsigned long*>(&rhs), exchange, compare) == compare;
-            }
-            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
-                return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile long*>(&rhs), exchange, compare) == compare;
-            }
-            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
-                return InterlockedCompareExchangeNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&exchange), *reinterpret_cast<short*>(&compare)) == *reinterpret_cast<short*>(&compare);
-            }
-            else {
-                return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile T*>(&rhs), exchange, compare) == compare;
-            }
-        };
-        template <typename T> __forceinline T exchange(T& rhs, T exchange) {
-            if constexpr (std::is_pointer_v<T>) {
-                return reinterpret_cast<T>(InterlockedExchangePointerNoFence(reinterpret_cast<volatile PVOID*>(&rhs), exchange));
-            }
-            else if constexpr (std::is_same_v<size_t, T>) {
-                return InterlockedExchangeNoFence(reinterpret_cast<volatile size_t*>(&rhs), exchange);
-            }
-            else if constexpr (std::is_same_v<long long, T>) {
-                return InterlockedExchangeNoFence64(reinterpret_cast<volatile long long*>(&rhs), exchange);
-            }
-            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
-                return InterlockedExchangeNoFence(reinterpret_cast<volatile unsigned long*>(&rhs), exchange);
-            }
-            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
-                return InterlockedExchangeNoFence(reinterpret_cast<volatile long*>(&rhs), exchange);
-            }
-            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
-                short out{ InterlockedExchangeNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&exchange)) };
-                return *reinterpret_cast<T*>(&out);
-            }
-            else {
-                return InterlockedExchangeNoFence(reinterpret_cast<volatile T*>(&rhs), exchange);
-            }
-        };
-        template <typename T> __forceinline T increment(T& rhs) {
-            if constexpr (std::is_same_v<size_t, T>) {
-                return InterlockedIncrementNoFence(reinterpret_cast<volatile size_t*>(&rhs));
-            }
-            else if constexpr (std::is_same_v<long long, T>) {
-                return InterlockedIncrementNoFence64(reinterpret_cast<volatile long long*>(&rhs));
-            }            
-            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
-                return InterlockedIncrementNoFence(reinterpret_cast<volatile unsigned long*>(&rhs));
-            }
-            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
-                return InterlockedIncrementNoFence(reinterpret_cast<volatile long*>(&rhs));
-            }
-            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
-                return InterlockedIncrementNoFence16(reinterpret_cast<volatile short*>(&rhs));
-            }
-            else {
-                return InterlockedIncrementNoFence(reinterpret_cast<volatile T*>(&rhs));
-            }
-        };
-        template <typename T> __forceinline T decrement(T& rhs) {
-            if constexpr (std::is_same_v<size_t, T>) {
-                return InterlockedDecrementNoFence(reinterpret_cast<volatile size_t*>(&rhs));
-            }
-            else if constexpr (std::is_same_v<long long, T>) {
-                return InterlockedDecrementNoFence64(reinterpret_cast<volatile long long*>(&rhs));
-            }
-            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
-                return InterlockedDecrementNoFence(reinterpret_cast<volatile unsigned long*>(&rhs));
-            }
-            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
-                return InterlockedDecrementNoFence(reinterpret_cast<volatile long*>(&rhs));
-            }
-            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
-                return InterlockedDecrementNoFence16(reinterpret_cast<volatile short*>(&rhs));
-            }
-            else {
-                return InterlockedDecrementNoFence(reinterpret_cast<volatile T*>(&rhs));
-            }
-        };
-        template <typename T> __forceinline T add(T& rhs, T add) {
-            if constexpr (std::is_same_v<size_t, T>) {
-                return InterlockedAddNoFence(reinterpret_cast<volatile size_t*>(&rhs), add);
-            }
-            else if constexpr (std::is_same_v<long long, T>) {
-                return InterlockedAddNoFence64(reinterpret_cast<volatile long long*>(&rhs), add);
-            }
-            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
-                return InterlockedAddNoFence(reinterpret_cast<volatile unsigned long*>(&rhs), add);
-            }
-            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
-                return InterlockedAddNoFence(reinterpret_cast<volatile long*>(&rhs), add);
-            }
-            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
-                return InterlockedAddNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&add));
-            }
-            else {
-                return InterlockedAddNoFence(reinterpret_cast<volatile T*>(&rhs), add);
-            }
-        };
-    };
-
-    // utilities
-    namespace util {
-        __forceinline static void hash(size_t& seed) { };
-        template <typename T, typename... Rest> __forceinline static void hash(size_t& seed, T const& v, Rest const&... rest) {
-            if constexpr (std::is_same_v<size_t, typename std::remove_reference_t<typename std::decay<T>>>) {
-                seed ^= v + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-            }
-            if constexpr (std::is_same_v<double, typename std::remove_reference_t<typename std::decay<T>>>) {
-                seed ^= *(size_t*)(void*)(&v) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-            }
-            else {
-                std::hash<T> hasher{};
-                seed ^= hasher(v) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
-            }
-            hash(seed, rest...);
-        };
-        template <typename T, typename... Rest> __forceinline static size_t inline_hash(T const& v, Rest const&... rest) {
-            size_t seed{ 0 };
-            hash(seed, v, rest...);
-            return seed;
-        };
-
-        // returns the thread ID of the current, requesting thread from [1, inf). Thread IDs will be re-used once a thread terminates, resulting in low-digit IDs e.g. in practice the id's are between [1,20)
-        size_t get_thread_id();
-        // get the approximate count of milliseconds since the application launched. 
-        long long get_current_epoch();
-        // return the number of threads on the current hardware. 
-        size_t get_hardware_thread_count();
-        // returns a unique ID for this exact instance of a thread
-        size_t get_actual_unique_thread_id();
-
-        // 0..1
-        double rand();
-        // 0..max or max..0
-        double rand(double max);
-        // min..max or max..min
-        double rand(double min, double max);
-        // 0..1 (faster, but not truly random)
-        double rand_fast();
-        // 0..max or max..0 (faster, but not truly random)
-        double rand_fast(double max);
-        // min..max or max..min (faster, but not truly random)
-        double rand_fast(double min, double max);
-        // 0..1
-        double rand_very_fast();
-        // 0..max or max..0
-        double rand_very_fast(double max);
-        // min..max or max..min
-        double rand_very_fast(double min, double max);
-
-
-        struct type_hash_impl {
-            static GL::type_hash_t get_next_ticket(size_t hash);
-        };
-
-        template<typename T>
-        struct type_hash {
-            static GL::type_hash_t hash_code() {
-                //if constexpr (std::is_same_v<void, T>)
-                //    return 0;
-                //else {
-                    static GL::type_hash_t hash{ type_hash_impl::get_next_ticket(boost::typeindex::type_id<T>().type_info().hash_code()) };
-                    return hash;
-                //}
-            };
-            static const char* name() {
-                return typeid(T).name();
-            };
-        };
-
-    };
-};
 
 #pragma region iterator_definition
 #define SETUP_ITERATOR(parentClassType, it_state)   \
@@ -283,14 +73,273 @@ namespace GL {
 		Iterator cend() const { return end(); };
 #pragma endregion 
 
-// Good Language namespace
+/// <summary>
+/// Good Language namespace
+/// </summary>
 namespace GL {
+    typedef uint32_t type_hash_t;
+
+    /// <summary>
+    /// reserves a contiguous memory block at least of size Bytes
+    /// </summary>
+    /// <param name="bytes"></param>
+    /// <returns>pointer to the start of the contiguous memory block</returns>
+    void* malloc(size_t bytes) noexcept;
+    /// <summary>
+    /// Free a contiguous memory block previously allocated by GL::malloc();
+    /// </summary>
+    /// <param name="ptr"></param>
+    /// <returns></returns>
+    void mfree(void* ptr) noexcept;
+    /// <summary>
+    /// Creates (and instantiates) memory for the requested object. 
+    /// </summary>
+    /// <typeparam name="T"></typeparam>
+    /// <typeparam name="...Args"></typeparam>
+    /// <param name="...args"></param>
+    /// <returns>pointer to the requested object</returns>
+    template<typename T, typename... Args> T* alloc(Args&&... args) {
+        T* out = reinterpret_cast<T*>(malloc(sizeof(T)));
+        if constexpr ((!std::is_pod_v<T>) || (sizeof...(args) > 0)) 
+            new (out) T(std::forward<Args>(args)...);        
+        return out;
+    };
+    /// <summary>
+    /// free (and destroy) an object previously created using alloc(...)
+    /// </summary>
+    /// <typeparam name="T"></typeparam>
+    /// <param name="p"></param>
+    template<typename T> void free(T* p) {
+        if constexpr (!std::is_pod_v<T>) 
+            p->~T();        
+        mfree(p);
+    };
+
+    /// <summary>
+    /// Namespace wrapping the intrinsic atomic operations for various POD types.
+    /// </summary>
+    namespace interlocked {
+        /// <summary>
+        /// atomicly exchanges with the new value if the comparison matches. Supports integer types and pointer types. 
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="rhs"></param>
+        /// <param name="compare"></param>
+        /// <param name="exchange"></param>
+        /// <returns>true if sucessful</returns>
+        template <typename T> bool compare_exchange(T& rhs, T compare, T exchange) noexcept {
+            if constexpr (std::is_pointer_v<T>) {
+                return InterlockedCompareExchangePointerNoFence(reinterpret_cast<volatile PVOID*>(&rhs), exchange, compare) == compare;
+            }
+            else if constexpr (std::is_same_v<size_t, T>) {
+                return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile size_t*>(&rhs), exchange, compare) == compare;
+            }
+            else if constexpr (std::is_same_v<long long, T>) {
+                return InterlockedCompareExchangeNoFence64(reinterpret_cast<volatile long long*>(&rhs), exchange, compare) == compare;
+            }
+            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
+                return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile unsigned long*>(&rhs), exchange, compare) == compare;
+            }
+            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
+                return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile long*>(&rhs), exchange, compare) == compare;
+            }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                return InterlockedCompareExchangeNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&exchange), *reinterpret_cast<short*>(&compare)) == *reinterpret_cast<short*>(&compare);
+            }
+            else if constexpr (std::is_same_v<char, T> || std::is_same_v<unsigned char, T>) {
+                return InterlockedCompareExchangeNoFence8(reinterpret_cast<volatile char*>(&rhs), *reinterpret_cast<char*>(&exchange));
+            }
+            else {
+                return InterlockedCompareExchangeNoFence(reinterpret_cast<volatile T*>(&rhs), exchange, compare) == compare;
+            }
+        };
+        /// <summary>
+        /// atomicly exchanges with the new value. Supports integer types and pointer types. 
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="rhs"></param>
+        /// <param name="exchange"></param>
+        /// <returns>the previous value</returns>
+        template <typename T> T exchange(T& rhs, T exchange) noexcept {
+            if constexpr (std::is_pointer_v<T>) {
+                return reinterpret_cast<T>(InterlockedExchangePointerNoFence(reinterpret_cast<volatile PVOID*>(&rhs), exchange));
+            }
+            else if constexpr (std::is_same_v<size_t, T>) {
+                return InterlockedExchangeNoFence(reinterpret_cast<volatile size_t*>(&rhs), exchange);
+            }
+            else if constexpr (std::is_same_v<long long, T>) {
+                return InterlockedExchangeNoFence64(reinterpret_cast<volatile long long*>(&rhs), exchange);
+            }
+            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
+                return InterlockedExchangeNoFence(reinterpret_cast<volatile unsigned long*>(&rhs), exchange);
+            }
+            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
+                return InterlockedExchangeNoFence(reinterpret_cast<volatile long*>(&rhs), exchange);
+            }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                short out{ InterlockedExchangeNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&exchange)) };
+                return *reinterpret_cast<T*>(&out);
+            }
+            else if constexpr (std::is_same_v<char, T> || std::is_same_v<unsigned char, T>) {
+                char out{ InterlockedExchangeNoFence8(reinterpret_cast<volatile char*>(&rhs), *reinterpret_cast<char*>(&exchange)) };
+                return *reinterpret_cast<T*>(&out);
+            }
+            else {
+                return InterlockedExchangeNoFence(reinterpret_cast<volatile T*>(&rhs), exchange);
+            }
+        };
+        /// <summary>
+        /// atomicly increments by 1. Supports integer types. 
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="rhs"></param>
+        /// <returns>the resulted incremented value</returns>
+        template <typename T> T increment(T& rhs) noexcept {
+            if constexpr (std::is_same_v<size_t, T>) {
+                return InterlockedIncrementNoFence(reinterpret_cast<volatile size_t*>(&rhs));
+            }
+            else if constexpr (std::is_same_v<long long, T>) {
+                return InterlockedIncrementNoFence64(reinterpret_cast<volatile long long*>(&rhs));
+            }            
+            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
+                return InterlockedIncrementNoFence(reinterpret_cast<volatile unsigned long*>(&rhs));
+            }
+            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
+                return InterlockedIncrementNoFence(reinterpret_cast<volatile long*>(&rhs));
+            }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                return InterlockedIncrementNoFence16(reinterpret_cast<volatile short*>(&rhs));
+            }
+            else {
+                return InterlockedIncrementNoFence(reinterpret_cast<volatile T*>(&rhs));
+            }
+        };
+        /// <summary>
+        /// atomicly decrements by 1. Supports integer types. 
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="rhs"></param>
+        /// <returns>the resulted decremented value</returns>
+        template <typename T> T decrement(T& rhs) noexcept {
+            if constexpr (std::is_same_v<size_t, T>) {
+                return InterlockedDecrementNoFence(reinterpret_cast<volatile size_t*>(&rhs));
+            }
+            else if constexpr (std::is_same_v<long long, T>) {
+                return InterlockedDecrementNoFence64(reinterpret_cast<volatile long long*>(&rhs));
+            }
+            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
+                return InterlockedDecrementNoFence(reinterpret_cast<volatile unsigned long*>(&rhs));
+            }
+            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
+                return InterlockedDecrementNoFence(reinterpret_cast<volatile long*>(&rhs));
+            }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                return InterlockedDecrementNoFence16(reinterpret_cast<volatile short*>(&rhs));
+            }
+            else {
+                return InterlockedDecrementNoFence(reinterpret_cast<volatile T*>(&rhs));
+            }
+        };
+        /// <summary>
+        /// atomicly adds the additional value. Supports integer types. 
+        /// </summary>
+        /// <typeparam name="T"></typeparam>
+        /// <param name="rhs"></param>
+        /// <param name="add"></param>
+        /// <returns>the resulted incremented value</returns>
+        template <typename T> T add(T& rhs, T add) noexcept {
+            if constexpr (std::is_same_v<size_t, T>) {
+                return InterlockedAddNoFence(reinterpret_cast<volatile size_t*>(&rhs), add);
+            }
+            else if constexpr (std::is_same_v<long long, T>) {
+                return InterlockedAddNoFence64(reinterpret_cast<volatile long long*>(&rhs), add);
+            }
+            else if constexpr (std::is_same_v<unsigned long, T> || std::is_same_v<unsigned int, T>) {
+                return InterlockedAddNoFence(reinterpret_cast<volatile unsigned long*>(&rhs), add);
+            }
+            else if constexpr (std::is_same_v<long, T> || std::is_same_v<int, T>) {
+                return InterlockedAddNoFence(reinterpret_cast<volatile long*>(&rhs), add);
+            }
+            else if constexpr (std::is_same_v<uint16_t, T> || std::is_same_v<short, T>) {
+                return InterlockedAddNoFence16(reinterpret_cast<volatile short*>(&rhs), *reinterpret_cast<short*>(&add));
+            }
+            else {
+                return InterlockedAddNoFence(reinterpret_cast<volatile T*>(&rhs), add);
+            }
+        };
+    };
+
+    // utilities
+    namespace util {
+        __forceinline static void hash(size_t& seed) { };
+        template <typename T, typename... Rest> __forceinline static void hash(size_t& seed, T const& v, Rest const&... rest) {
+            if constexpr (std::is_same_v<size_t, typename std::remove_reference_t<typename std::decay<T>>>) {
+                seed ^= v + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            }
+            if constexpr (std::is_same_v<double, typename std::remove_reference_t<typename std::decay<T>>>) {
+                seed ^= *(size_t*)(void*)(&v) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            }
+            else {
+                std::hash<T> hasher{};
+                seed ^= hasher(v) + 0x9e3779b9 + (seed << 6) + (seed >> 2);
+            }
+            hash(seed, rest...);
+        };
+        template <typename T, typename... Rest> __forceinline static size_t inline_hash(T const& v, Rest const&... rest) {
+            size_t seed{ 0 };
+            hash(seed, v, rest...);
+            return seed;
+        };
+
+        // returns the thread ID of the current, requesting thread from [1, inf). Thread IDs will be re-used once a thread terminates, resulting in low-digit IDs e.g. in practice the id's are between [1,20)
+        size_t get_thread_id() noexcept;
+        // get the approximate count of milliseconds since the application launched. 
+        long long get_current_epoch() noexcept;
+        // return the number of threads on the current hardware. 
+        size_t get_hardware_thread_count() noexcept;
+        // returns a unique ID for this exact instance of a thread
+        size_t get_actual_unique_thread_id() noexcept;
+
+        // 0..1
+        double rand();
+        // 0..max or max..0
+        double rand(double max);
+        // min..max or max..min
+        double rand(double min, double max);
+        // 0..1 (faster, but not truly random)
+        double rand_fast();
+        // 0..max or max..0 (faster, but not truly random)
+        double rand_fast(double max);
+        // min..max or max..min (faster, but not truly random)
+        double rand_fast(double min, double max);
+        // 0..1
+        double rand_very_fast();
+        // 0..max or max..0
+        double rand_very_fast(double max);
+        // min..max or max..min
+        double rand_very_fast(double min, double max);
+
+        namespace type_hash_impl {
+            GL::type_hash_t get_next_ticket(size_t hash) noexcept;
+        };
+
+        template<typename T>
+        struct type_hash {
+            static GL::type_hash_t hash_code() noexcept {
+                static GL::type_hash_t hash{ type_hash_impl::get_next_ticket(boost::typeindex::type_id<T>().type_info().hash_code()) };
+                return hash;
+            };
+            static const char* name() noexcept {
+                return typeid(T).name();
+            };
+        };
+    };
+
     /// <summary>
     /// Iterator that steps through a list, without needing to instance the whole list. 
     /// </summary>
     /// <typeparam name="Type"></typeparam>
-    template<typename Type = size_t>
-    class sequence {
+    template<typename Type = size_t> class sequence {
     private:
         Type min;
         Type max;
@@ -379,14 +428,10 @@ namespace GL {
         auto begin() const { return iterator(min, min, step); };
         auto end() const { return iterator(max, min, step); };
     };
-};
 
-// Good Language namespace
-namespace GL {
     // Deferred Objects (instantiate when needed or used)
     // Thread-safe wrapper that only initializes an object when actually used. May simply never initialize an object if never used. 
-    template <typename T>
-    class deferred {
+    template <typename T> class deferred {
     private:
         //static auto& shared_allocator() {
         //    static GL::atomic_allocator<T> alloc;
@@ -441,10 +486,7 @@ namespace GL {
         };
         operator bool() const { return valid(); };
     };
-};
 
-// Good Language namespace
-namespace GL {
     // a fast alternative to the GoodLang::fast_shared_mutex when prioritizing readers over writers. 
     class fast_shared_mutex {
     private:
@@ -559,10 +601,7 @@ namespace GL {
             LeaveCriticalSection(&mut);
         };
     };
-};
 
-// Good Language namespace
-namespace GL {
     // Thread-safe wrapper that only initializes an object when actually used. Allows locking the object (shared or exclusive)
     template <class T> 
     class shared_lockable {
@@ -684,8 +723,7 @@ namespace GL {
         };
         operator bool() const { return (bool)obj; };
     };
-};
-namespace GL {
+
     namespace utilities {
         /// <summary>
         /// FinallyImpl implements a Finally. The template parameter F is the function type to be called when the finally is destructed. F must have the signature void().
@@ -710,19 +748,12 @@ namespace GL {
 
         template <typename F> __forceinline [[nodiscard]] FinallyImpl<F> make_finally(F&& f) { return FinallyImpl<F>(std::forward<F>(f)); };
     };
-#define FINALLY_CONCAT_(a, b) a##b
-#define FINALLY_CONCAT(a, b) FINALLY_CONCAT_(a, b)
-    // defer() is a macro to defer execution of a statement until the surrounding scope is closed and is typically used to perform cleanup logic once a function returns.
-    // . .
-    // Note: Unlike golang's defer(), the defer statement is executed when the surrounding *scope* is closed, not necessarily the function.
-    // . .
-    // Example usage:
-    // . .
-    // void sayHelloWorld() {
-    //		defer(printf("world\n"));
-    //      printf("hello ");
-    // }
-#define defer(x) decltype(auto) FINALLY_CONCAT(defer_, __LINE__) { GL::utilities::make_finally([&] { x; }) }
+
+    #define FINALLY_CONCAT_(a, b) a##b
+    #define FINALLY_CONCAT(a, b) FINALLY_CONCAT_(a, b)
+    // defer() is a macro to defer a statement until the surrounding scope is closed. Example: 
+    // void sayHelloWorld() { defer(printf("world")); printf("hello "); };
+    #define defer(x) decltype(auto) FINALLY_CONCAT(defer_, __LINE__) { GL::utilities::make_finally([&] { x; }) }
 
     namespace detail {
         template <typename T>
@@ -1091,8 +1122,6 @@ namespace GL {
             };
         };
     };
-
-
 };
 
 

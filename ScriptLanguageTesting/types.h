@@ -1,13 +1,13 @@
 #pragma once
-
 #include <vector>
 #include <set>
 #include <map>
-#include "util.h"
-#include "Strings.h"
-#include "atomic_shared_ptr.h"
 #include <boost/type_index.hpp>
 #include <concurrent_unordered_map.h>
+
+#include "strings.h"
+#include "util.h"
+#include "atomic_shared_ptr.h"
 
 // implimentatin of atomic type info and atomic any
 namespace GL {
@@ -18,11 +18,6 @@ namespace GL {
     class atomic_any;
     class var;
     class dynamic_object;
-
-    //namespace type_erasure {
-    //    struct any_cast;
-    //    struct fast_any_cast;
-    //};
 
     namespace util {
         template<typename T> static const auto& type_id() {
@@ -82,15 +77,14 @@ namespace GL {
 
         // get the cached, built-in cpp type info
         template <typename T> cached_type& get_impl() {
-            using BaseType = typename std::remove_const_t<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>; // e.g. int&& -> int, or const int& -> int, or int* const& -> int*
-            static auto const& this_type{ util::type_id<BaseType>() };
+            static auto const& this_type{ util::type_id<typename std::remove_const_t<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>>() };
 
             auto hash = this_type.hash_code() & cached_type::MAGIC_MASK2;
             auto& out = get_impl(hash);
             if (out.base_hash == 0) {
                 if (InterlockedCompareExchangeNoFence(reinterpret_cast<volatile GL::type_hash_t*>(&out.base_hash), hash, 0) == 0) {
                     out.name = GL::string(std::string_view(this_type.name())).remove_leading_and_trailing(':').remove_suffix(" __cdecl(void)");
-                    if constexpr (!std::is_void_v<T>) out.T_size = sizeof(BaseType);
+                    if constexpr (!std::is_void_v<T>) out.T_size = sizeof(typename std::remove_const_t<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>);
                     else out.T_size = 0;
                 }
             }
@@ -125,52 +119,49 @@ namespace GL {
     protected:
         // combination of the base hash and the qualifiers. Limited to four qualifier types with the current magic mask set-up. 
         GL::type_hash_t hash; // e.g. int, long, std::string, or a (registered) scripted type
-        static GL::type_hash_t const& any_hash_code() {
+        static GL::type_hash_t const& any_hash_code() noexcept {
             static GL::type_hash_t out{ util::type_id<any>().hash_code() & impl::cached_type::MAGIC_MASK2 };
             return out;
         };
 
-    public:
-        //static constexpr GL::type_hash_t default_hash_code = /*(*/0ull/* & impl::cached_type::MAGIC_MASK2) | ((GL::type_hash_t)CppType << impl::cached_type::OFFSET)*/;
-
     protected:
-        static GL::type_hash_t const& void_hash_code() {
+        static GL::type_hash_t const& void_hash_code() noexcept {
             static GL::type_hash_t out{ util::type_id<void>().hash_code() & impl::cached_type::MAGIC_MASK2 };
             // static GL::type_hash_t out{ default_hash_code };
             return out;
         };
 
     public:
-        type() : hash{ void_hash_code() } {};
-        explicit type(GL::type_hash_t _hash) : hash{ _hash } {};
-        type(type const&) = default;
-        type(type &&) = default;
-        type& operator=(type const& rhs) {
-            InterlockedExchangeNoFence(reinterpret_cast<volatile GL::type_hash_t*>(&hash), rhs.hash);
+        type() noexcept : hash{ void_hash_code() } {};
+        explicit type(GL::type_hash_t _hash) noexcept : hash{ _hash } {};
+        type(type const&) noexcept = default;
+        type(type &&) noexcept = default;
+        type& operator=(type const& rhs) noexcept {
+            (void)GL::interlocked::exchange(hash, rhs.hash);
             return *this;
         };
         type& operator=(type && rhs) noexcept {
-            InterlockedExchangeNoFence(reinterpret_cast<volatile GL::type_hash_t*>(&hash), rhs.hash);
+            (void)GL::interlocked::exchange(hash, rhs.hash);
             return *this;
         };
-        ~type() = default;
+        ~type() noexcept = default;
 
         std::vector<type> all_base_types(bool local_only = true) const;
         // removes the qualifiers and returns only the base hash value
-        GL::type_hash_t get_base_hash() const {
+        GL::type_hash_t get_base_hash() const noexcept {
             return hash & impl::cached_type::MAGIC_MASK2;
         };
         // returns the qualifiers attached to this hash, shifted to easily compare with the Qualifiers enum directly. 
-        GL::type_hash_t get_qualifiers() const {
+        GL::type_hash_t get_qualifiers() const noexcept {
             return (hash & impl::cached_type::MAGIC_MASK1) >> impl::cached_type::OFFSET;
         };
         // atomicly swaps this type with a new hash and qualifier(s)
-        void set_qualifiers(GL::type_hash_t qualifiers) {
+        void set_qualifiers(GL::type_hash_t qualifiers) noexcept {
             if ((qualifiers & Temporary) > 0) {
                 qualifiers &= ~Const;
                 qualifiers &= ~Reference;
             }
-            InterlockedExchangeNoFence(reinterpret_cast<volatile GL::type_hash_t*>(&hash), (hash & impl::cached_type::MAGIC_MASK2) | ((qualifiers << impl::cached_type::OFFSET) & impl::cached_type::MAGIC_MASK1));
+            (void)GL::interlocked::exchange(hash, (hash & impl::cached_type::MAGIC_MASK2) | ((qualifiers << impl::cached_type::OFFSET) & impl::cached_type::MAGIC_MASK1));
         };
 
         bool is_temp() const noexcept { return ((hash & ((GL::type_hash_t)Temporary << impl::cached_type::OFFSET)) > 0); };
@@ -203,7 +194,7 @@ namespace GL {
         // this is NOT a thread-safe operation. Ideally should be done on start-up. 
         bool try_update_name(GL::string const& new_name) const;
 
-        GL::type_hash_t get_hash() const {
+        GL::type_hash_t get_hash() const noexcept {
             return hash;
         };
 
@@ -214,33 +205,33 @@ namespace GL {
         friend bool operator<=(const type& a, const type& b) noexcept { return a.hash <= b.hash; };
         friend bool operator>(const type& a, const type& b) noexcept { return a.hash > b.hash; };
         friend bool operator>=(const type& a, const type& b) noexcept { return a.hash >= b.hash; };
-        bool operator&(GL::type_hash_t p_modifiers) const {
+        bool operator&(GL::type_hash_t p_modifiers) const noexcept {
             return (get_qualifiers() & p_modifiers) > 0;
         };
-        type operator|(GL::type_hash_t p_modifiers) const {
+        type operator|(GL::type_hash_t p_modifiers) const noexcept {
             type out = *this;
             out.set_qualifiers(out.get_qualifiers() | p_modifiers);
             return out;
         };
-        type& operator|=(GL::type_hash_t p_modifiers) {
+        type& operator|=(GL::type_hash_t p_modifiers) noexcept {
             set_qualifiers(get_qualifiers() | p_modifiers);
             return *this;
         };
-        type operator+(GL::type_hash_t p_modifiers) const {
+        type operator+(GL::type_hash_t p_modifiers) const noexcept {
             type out = *this;
             out.set_qualifiers(out.get_qualifiers() | p_modifiers);
             return out;
         };
-        type& operator+=(GL::type_hash_t p_modifiers) {
+        type& operator+=(GL::type_hash_t p_modifiers) noexcept {
             set_qualifiers(get_qualifiers() | p_modifiers);
             return *this;
         };
-        type operator-(GL::type_hash_t p_modifiers) const {
+        type operator-(GL::type_hash_t p_modifiers) const noexcept {
             type out = *this;
             out.set_qualifiers(out.get_qualifiers() & ~p_modifiers);
             return out;
         };
-        type& operator-=(GL::type_hash_t p_modifiers) {
+        type& operator-=(GL::type_hash_t p_modifiers) noexcept {
             set_qualifiers(get_qualifiers() & ~p_modifiers);
             return *this;
         };
@@ -300,6 +291,7 @@ namespace GL {
 
             return from.is_void() && to.is_void();
         };
+
     public:
         // Returns true if the types are similar enough to be casted for free (0 cost)
         bool can_free_cast(type const& to, bool allow_polymorphic = true) const {
@@ -317,7 +309,6 @@ namespace GL {
         };
         size_t size() const;
     };
-    static constexpr bool is_p = std::is_pod_v<type>;
 
     // owner for a scripted type. types can be generated from this to be shared / manipulated as normal. Checks-out and returns space on the heap that can be accessed outside of the type itself. 
     class script_type {
@@ -342,22 +333,20 @@ namespace GL {
     };
 
     // get the type information for a c++ type.
-    template<typename T> /*__forceinline*//*__declspec(noinline)*/ static GL::type const& type_of() noexcept {
-        using BaseType = typename std::remove_const_t<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>; // e.g. int&& -> int, or const int& -> int, or int* const& -> int*        
-
+    template<typename T> static GL::type const& type_of() noexcept {
         static constexpr GL::type_hash_t template_modifier{
-            (std::is_base_of_v< template_t, BaseType> || std::is_same_v< template_t, BaseType>) ? type::Qualifiers::TemplateType : 0
+            (std::is_base_of_v< template_t, typename std::remove_const_t<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>> || std::is_same_v< template_t, typename std::remove_const_t<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>>) ? type::Qualifiers::TemplateType : 0
         };
 
         if constexpr (std::is_rvalue_reference<T>::value) {
-            static GL::type Base((GL::impl::get_impl<BaseType>().base_hash & impl::cached_type::MAGIC_MASK2) | (((GL::type_hash_t)((GL::type_hash_t)type::Qualifiers::Temporary | (GL::type_hash_t)type::Qualifiers::CppType | template_modifier) << impl::cached_type::OFFSET) & impl::cached_type::MAGIC_MASK1));
+            static GL::type Base((GL::impl::get_impl<typename std::remove_const_t<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>>().base_hash & impl::cached_type::MAGIC_MASK2) | (((GL::type_hash_t)((GL::type_hash_t)type::Qualifiers::Temporary | (GL::type_hash_t)type::Qualifiers::CppType | template_modifier) << impl::cached_type::OFFSET) & impl::cached_type::MAGIC_MASK1));
             return Base;
         }
         else {
             static constexpr GL::type_hash_t cpp_modifier{ /*std::is_void_v<T> ? 0 : */type::Qualifiers::CppType };
             static constexpr GL::type_hash_t const_modifier{ std::is_const<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>::value ? type::Qualifiers::Const : 0 };
             static constexpr GL::type_hash_t ref_modifier{ std::is_reference<typename std::remove_pointer<T>::type>::value ? type::Qualifiers::Reference : 0 };
-            static GL::type Base((GL::impl::get_impl<BaseType>().base_hash & impl::cached_type::MAGIC_MASK2) | (((const_modifier | ref_modifier | cpp_modifier | template_modifier) << impl::cached_type::OFFSET) & impl::cached_type::MAGIC_MASK1));
+            static GL::type Base((GL::impl::get_impl<typename std::remove_const_t<typename std::remove_pointer_t<typename std::remove_reference_t<T>>>>().base_hash & impl::cached_type::MAGIC_MASK2) | (((const_modifier | ref_modifier | cpp_modifier | template_modifier) << impl::cached_type::OFFSET) & impl::cached_type::MAGIC_MASK1));
             return Base;
         }
     };
@@ -728,11 +717,6 @@ namespace GL {
                     return GL::static_pointer_cast<any_data>(GL::make_shared<instanced_data<T>>(std::forward<T>(obj)));
                 }
             };
-
-            //static GL::shared_ptr<any_data> get(const type_erasure::any_cast& obj);
-            //static GL::shared_ptr<any_data> get(const type_erasure::any_cast* t);
-            //static GL::shared_ptr<any_data> get(const type_erasure::fast_any_cast& obj);
-            //static GL::shared_ptr<any_data> get(const type_erasure::fast_any_cast* t);
         };
         template<typename T> static GL::shared_ptr<any_data> wrap(const T& r) { return wrapper::get_v(r); };
         template<typename T> static GL::shared_ptr<any_data> wrap(T&& r) { 
@@ -826,9 +810,6 @@ namespace GL {
         uuid_ticket& get_uuid(unsigned long uuid) noexcept;
     };
 
-    class Function;
-    class Function_Caller;
-
     // not thread-safe. Should only be accessed in a single-threaded fashion.
     class any {
         friend class atomic_any;
@@ -841,24 +822,24 @@ namespace GL {
             m_uuid;
 
     public:
-        auto& uuid() const {
+        auto& uuid() const noexcept {
             return m_uuid;
         };
-        auto& ptr() const {
+        auto& ptr() const noexcept {
             return m_ptr;
         };
-        auto& type() const {
+        auto& type() const noexcept {
             return m_type;
         };
 
         any(unsigned long uuid, void* data, GL::type const& type) noexcept : m_uuid{ uuid }, m_type{ type }, m_ptr{ data } {};
         any() noexcept : m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {};
         any(std::nullptr_t) noexcept : m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {};
-        any(any const& rhs) : m_uuid{ rhs.m_uuid & uuid::INV_FLAGS }, m_type{ rhs.m_type }, m_ptr{ rhs.m_ptr } { if (m_uuid > 0) GL::interlocked::increment(uuid::get_uuid(m_uuid).count); };
+        any(any const& rhs) noexcept : m_uuid{ rhs.m_uuid & uuid::INV_FLAGS }, m_type{ rhs.m_type }, m_ptr{ rhs.m_ptr } { if (m_uuid > 0) GL::interlocked::increment(uuid::get_uuid(m_uuid).count); };
         // declares that the parent will NOT go out-of-scope before this child does. That guarrantee allows us to skip a increment and decrement call to the counter. 
-        any(any const& rhs, bool) : m_uuid{ rhs.m_uuid | uuid::TEMPORARY }, m_type{ rhs.m_type }, m_ptr{ rhs.m_ptr } {};
+        any(any const& rhs, bool) noexcept : m_uuid{ rhs.m_uuid | uuid::TEMPORARY }, m_type{ rhs.m_type }, m_ptr{ rhs.m_ptr } {};
         any(any&& rhs) noexcept : m_uuid{ std::move(rhs.m_uuid) }, m_type{ std::move(rhs.m_type) }, m_ptr{ rhs.m_ptr } { rhs.m_uuid = 0; };
-        any const& operator=(any const& rhs) {
+        any const& operator=(any const& rhs) noexcept {
             if ((m_uuid & uuid::TEMPORARY) == 0)
                 if ((m_uuid & uuid::INV_FLAGS) > 0)
                     if (GL::interlocked::decrement(uuid::get_uuid(m_uuid).count) == 0)
@@ -882,24 +863,23 @@ namespace GL {
             rhs.m_uuid = 0;
             return *this;
         };
-
-        any(atomic_any const& rhs);
+        any(atomic_any const& rhs) noexcept;
         any(atomic_any&& rhs) noexcept;
 
-        ~any() {
+        ~any() noexcept {
             if ((m_uuid & uuid::TEMPORARY) == 0)
                 if ((m_uuid & uuid::INV_FLAGS) > 0)
                     if (GL::interlocked::decrement(uuid::get_uuid(m_uuid).count) == 0)
                         uuid::free_uuid(m_uuid);
         };
 
-        template<typename ValueType, typename = std::enable_if_t<!std::is_same_v<any, std::decay_t<ValueType>> && !std::is_same_v<atomic_any, std::decay_t<ValueType>>>> static any instance(const ValueType& value) noexcept {
+        template<typename ValueType, typename = std::enable_if_t<!std::is_same_v<any, std::decay_t<ValueType>> && !std::is_same_v<atomic_any, std::decay_t<ValueType>>>> static any instance(const ValueType& value) {
             // std::cout << GL::string("Instancing const ") + GL::type_of<ValueType>().name() + "&\n";
             auto wrapped = GL::type_erasure::wrap(value);
             auto* ptr = wrapped->get();
             return any(uuid::new_uuid(std::move(wrapped)), ptr, GL::type_of<typename GL::type_erasure::get_type<std::decay_t<ValueType>>::type>());
         };
-        template<typename ValueType, typename = std::enable_if_t<!std::is_same_v<any, std::decay_t<ValueType>> && !std::is_same_v<atomic_any, std::decay_t<ValueType>>>> static any instance(ValueType&& value) noexcept {
+        template<typename ValueType, typename = std::enable_if_t<!std::is_same_v<any, std::decay_t<ValueType>> && !std::is_same_v<atomic_any, std::decay_t<ValueType>>>> static any instance(ValueType&& value) {
             // std::cout << GL::string("Instancing ") + GL::type_of<ValueType>().name() + "&&\n";
             auto wrapped = GL::type_erasure::wrap(std::forward<ValueType>(value));
             auto* ptr = wrapped->get();
@@ -1013,7 +993,7 @@ namespace GL {
             };
 
         public:
-            template<typename T> static decltype(auto) DoCast(any* p) /*noexcept*/ {
+            template<typename T> static decltype(auto) DoCast(any* p) {
                 typedef typename is_SharedPtr_class<T>::type isShared;
                 typedef typename is_stdSharedPtr_class<T>::type isStdShared;
 
@@ -1077,7 +1057,7 @@ namespace GL {
 
     public:
         template<typename VType, typename = std::enable_if_t<!std::is_same_v<any, std::decay_t<typename std::remove_reference<typename std::remove_pointer<VType>::type>::type>>>>
-        decltype(auto) cast() const noexcept { return DataCaster::DoCast<VType>(const_cast<any*>(this)); };
+        decltype(auto) cast() const { return DataCaster::DoCast<VType>(const_cast<any*>(this)); };
 
         template<typename VType, typename = std::enable_if_t<!std::is_pointer<VType>::value && std::is_same_v<any, std::decay_t<typename std::remove_reference<typename std::remove_pointer<VType>::type>::type>>>>
         any& cast() const noexcept { return *const_cast<any*>(this); };
@@ -1125,22 +1105,22 @@ namespace GL {
             m_uuid;
 
     public:
-        auto uuid() const {
+        auto uuid() const noexcept {
             std::shared_lock locked(mut);
             return m_uuid;
         };
-        auto ptr() const {
+        auto ptr() const noexcept {
             std::shared_lock locked(mut);
             return m_ptr;
         };
-        auto type() const {
+        auto type() const noexcept {
             return m_type;
         };
 
         atomic_any(unsigned long uuid, void* data, GL::type const& type) noexcept : mut(), m_uuid{ uuid }, m_type{ type }, m_ptr{ data } {};
         atomic_any() noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {};
         atomic_any(std::nullptr_t) noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {};
-        atomic_any(atomic_any const& rhs) : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr }
+        atomic_any(atomic_any const& rhs) noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr }
         {
             if (1) {
                 std::shared_lock locked(rhs.mut);
@@ -1151,7 +1131,7 @@ namespace GL {
             if (m_uuid > 0) GL::interlocked::increment(uuid::get_uuid(m_uuid).count);
         };
         // declares that the parent will NOT go out-of-scope before this child does. That guarrantee allows us to skip a increment and decrement call to the counter. 
-        atomic_any(atomic_any const& rhs, bool) : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr }
+        atomic_any(atomic_any const& rhs, bool) noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr }
         {
             std::shared_lock locked(rhs.mut);
             m_uuid = rhs.m_uuid | uuid::TEMPORARY;
@@ -1159,7 +1139,7 @@ namespace GL {
             m_ptr = rhs.m_ptr;
         };
         atomic_any(atomic_any&& rhs) noexcept : mut(), m_uuid{ std::move(rhs.m_uuid) }, m_type{ std::move(rhs.m_type) }, m_ptr{ rhs.m_ptr } { rhs.m_uuid = 0; };
-        atomic_any const& operator=(atomic_any const& rhs) {
+        atomic_any const& operator=(atomic_any const& rhs) noexcept {
             if (this == &rhs) return *this;
 
             std::unique_lock locked1(mut);
@@ -1190,22 +1170,22 @@ namespace GL {
             rhs.m_uuid = 0;
             return *this;
         };
-        atomic_any(any const& rhs);
+        atomic_any(any const& rhs) noexcept;
         atomic_any(any&& rhs) noexcept;
 
-        ~atomic_any() {
+        ~atomic_any() noexcept {
             if ((m_uuid & uuid::TEMPORARY) == 0)
                 if ((m_uuid & uuid::INV_FLAGS) > 0)
                     if (GL::interlocked::decrement(uuid::get_uuid(m_uuid).count) == 0)
                         uuid::free_uuid(m_uuid);
         };
 
-        template<typename ValueType, typename = std::enable_if_t<!std::is_same_v<atomic_any, std::decay_t<ValueType>>>> static atomic_any instance(const ValueType& value) noexcept {
+        template<typename ValueType, typename = std::enable_if_t<!std::is_same_v<atomic_any, std::decay_t<ValueType>>>> static atomic_any instance(const ValueType& value) {
             auto wrapped = GL::type_erasure::wrap(value);
             auto* ptr = wrapped->get();
             return atomic_any(uuid::new_uuid(std::move(wrapped)), ptr, GL::type_of<typename GL::type_erasure::get_type<std::decay_t<ValueType>>::type>());
         };
-        template<typename ValueType, typename = std::enable_if_t<!std::is_same_v<atomic_any, std::decay_t<ValueType>>>> static atomic_any instance(ValueType&& value) noexcept {
+        template<typename ValueType, typename = std::enable_if_t<!std::is_same_v<atomic_any, std::decay_t<ValueType>>>> static atomic_any instance(ValueType&& value) {
             auto wrapped = GL::type_erasure::wrap(std::forward<ValueType>(value));
             auto* ptr = wrapped->get();
             return atomic_any(uuid::new_uuid(std::move(wrapped)), ptr, GL::type_of<typename GL::type_erasure::get_type<std::decay_t<ValueType>>::type>());
@@ -1382,7 +1362,7 @@ namespace GL {
 
     public:
         template<typename VType, typename = std::enable_if_t<!std::is_same_v<atomic_any, std::decay_t<typename std::remove_reference<typename std::remove_pointer<VType>::type>::type>>>>
-        decltype(auto) cast() const noexcept { return DataCaster::DoCast<VType>(const_cast<atomic_any*>(this)); };
+        decltype(auto) cast() const { return DataCaster::DoCast<VType>(const_cast<atomic_any*>(this)); };
 
         template<typename VType, typename = std::enable_if_t<!std::is_pointer<VType>::value&& std::is_same_v<atomic_any, std::decay_t<typename std::remove_reference<typename std::remove_pointer<VType>::type>::type>>>>
         atomic_any& cast() const noexcept { return *const_cast<atomic_any*>(this); };

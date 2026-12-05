@@ -676,30 +676,14 @@ namespace GL{
                 }
                 return nullptr;
             };
-            impl_unit& get_impl_unit(double ratio, GL::string const& name, GL::string const& abbreviation) {
-                uint16_t impl_hash = (((hash == 0) || (ratio == 0.0)) ? 0 : si_unit::calc_impl_hash(ratio));
-                impl_unit& out = implimented_units.operator[](impl_hash);
-                if (std::memcmp(&out.hash, &impl_hash, sizeof(uint16_t)) != 0) {
-                    package default_bits;
-                    default_bits.m_n64 = 0;
-                    default_bits.m_bits.si_unit = hash;
-                    default_bits.m_bits.impl_unit = impl_hash;
-                    default_bits.m_bits.val = 0;
-                    if (GL::interlocked::compare_exchange(out.hash, std::numeric_limits< uint16_t>::max(), impl_hash)) {
-                        out.ratio = ratio;
-                        out.translation = 0;
-                        out.name = name;
-                        out.abbreviation = abbreviation;
-                        out.default_bits = default_bits;
-                        sorted_units.insert({ ratio, &out });
-                    }
-                }
-                return out;
-            };
             impl_unit& get_impl_unit(double ratio, double translation, GL::string const& name, GL::string const& abbreviation) {
                 uint16_t impl_hash = (((hash == 0) || ((ratio + translation) == 0)) ? 0 : si_unit::calc_impl_hash(ratio + translation));
                 impl_unit& out = implimented_units.operator[](impl_hash);
                 if (std::memcmp(&out.hash, &impl_hash, sizeof(uint16_t)) != 0) {
+                    if (abbreviation == "") {
+                        std::cout << "STOP HERE\n";
+                    }
+
                     package default_bits;
                     default_bits.m_n64 = 0;
                     default_bits.m_bits.si_unit = hash;
@@ -715,6 +699,9 @@ namespace GL{
                     }
                 }
                 return out;
+            };
+            impl_unit& get_impl_unit(double ratio, GL::string const& name, GL::string const& abbreviation) {
+                return get_impl_unit(ratio, 0.0, name, abbreviation);
             };
         };
         // get the cached si unit for this type (fast, assuming already have the unique hash value)
@@ -736,7 +723,7 @@ namespace GL{
             return out;
         };
 
-    private:
+    protected:
         static bool IsInteger(double value) {
             double intpart;
             return modf(value, &intpart) == 0.0;
@@ -810,7 +797,29 @@ namespace GL{
 
         // return the SI ratio of the current type. 
         static impl_unit const& impl(package const& pkg) {
-            return get_si_unit(pkg.m_bits.si_unit).implimented_units.operator[](pkg.m_bits.impl_unit);
+            impl_unit& out = get_si_unit(pkg.m_bits.si_unit).implimented_units.operator[](pkg.m_bits.impl_unit);
+#if 0
+            if (std::memcmp(&out.hash, &impl_hash, sizeof(uint16_t)) != 0) {
+                if (abbreviation == "") {
+                    std::cout << "STOP HERE\n";
+                }
+
+                package default_bits;
+                default_bits.m_n64 = 0;
+                default_bits.m_bits.si_unit = hash;
+                default_bits.m_bits.impl_unit = impl_hash;
+                default_bits.m_bits.val = 0;
+                if (GL::interlocked::compare_exchange(out.hash, std::numeric_limits< uint16_t>::max(), impl_hash)) {
+                    out.ratio = ratio;
+                    out.translation = translation;
+                    out.name = name;
+                    out.abbreviation = abbreviation;
+                    out.default_bits = default_bits;
+                    sorted_units.insert({ ratio, &out });
+                }
+            }
+#endif
+            return out;
         };
 
     public:
@@ -821,7 +830,7 @@ namespace GL{
     protected:
         // return the abbreviation for the current type. 
         static GL::string const& abbreviation(package const& pkg) {
-            return get_si_unit(pkg.m_bits.si_unit).implimented_units.operator[](pkg.m_bits.impl_unit).abbreviation;
+            return impl(pkg).abbreviation;
         };
     public:
         // return true if the type is a scalar.
@@ -2466,6 +2475,7 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
     template <typename Category, uint64_t DesiredRatio, uint16_t BaseHash>
     class instantiated_unit_type final : public value {
         friend class value;
+
     public:
         typedef Category _category;
         constexpr static double conversion_ratio{ cmath::constexpr_uint64_to_double(DesiredRatio) };
@@ -2481,6 +2491,24 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
         instantiated_unit_type& operator=(const instantiated_unit_type& rhs) noexcept { GL::value::TrySetTo<instantiated_unit_type, instantiated_unit_type>(*this, rhs); return *this; };
         instantiated_unit_type& operator=(instantiated_unit_type&& rhs) noexcept { GL::value::TrySetTo<instantiated_unit_type, instantiated_unit_type>(*this, std::forward<instantiated_unit_type>(rhs)); return *this; };
         ~instantiated_unit_type() noexcept = default;
+    //public:
+    //    static GL::value::package unique_pkg() {
+    //        static const auto* _pkg{
+    //            &GL::value::get_si_unit(Category::unitType_m[0], Category::unitType_m[1], Category::unitType_m[2], Category::unitType_m[3], Category::unitType_m[4], Category::unitType_m[5]).get_impl_unit(
+    //                cmath::constexpr_uint64_to_double(DesiredRatio), 
+    //                0.0,
+    //                GL::string(std::string_view(typeid(instantiated_unit_type).name())),
+    //                get_default_abbreviation(Category::unitType_m[0], Category::unitType_m[1], Category::unitType_m[2], Category::unitType_m[3], Category::unitType_m[4], Category::unitType_m[5])
+    //            )
+    //        };
+    //        static bool _added_to_base{
+    //            GL::type_of< instantiated_unit_type >().add_base(GL::type_of<GL::value>()) && GL::type_of< instantiated_unit_type >().try_update_name(
+    //                GL::string(std::string_view(typeid(instantiated_unit_type).name()))
+    //            )
+    //        };
+    //        return _pkg->default_bits;
+    //    };
+    public:
         constexpr explicit operator float() const { return load().m_bits2.val; };
         template<typename T, typename = std::enable_if_t<!std::is_same_v<instantiated_unit_type, std::decay_t<T>> && !std::is_arithmetic_v<std::decay_t<T>>>> constexpr instantiated_unit_type(const T& rhs) noexcept : value(GL::value::ConstructPackage<instantiated_unit_type, T>(rhs.load())) {};
         template<uint64_t exponent> constexpr GL::PredictType_Power_t<instantiated_unit_type, exponent> constexpr_pow(GL::literals::exponent_t<exponent>) const;

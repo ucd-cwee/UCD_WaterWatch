@@ -51,7 +51,7 @@ namespace GL {
             free_head;
 
         // Helper to push to a generic list (either main stack or freelist)
-        __declspec(noinline) void push_to_list(std::atomic<TaggedIndex>& list_head, unsigned int node_idx) {
+        void push_to_list(std::atomic<TaggedIndex>& list_head, unsigned int node_idx) {
             TaggedIndex old_head, new_head;
             do {
                 new_head.m_n64 = (old_head.m_n64 = list_head.load(std::memory_order_relaxed).m_n64);
@@ -65,7 +65,7 @@ namespace GL {
         };
 
         // Helper to pop from a generic list
-        __declspec(noinline) unsigned int pop_from_list(std::atomic<TaggedIndex>& list_head) {
+        unsigned int pop_from_list(std::atomic<TaggedIndex>& list_head) {
             TaggedIndex old_head, new_head;
             do {
                 new_head.m_n64 = old_head.m_n64 = list_head.load(std::memory_order_relaxed).m_n64;
@@ -107,7 +107,7 @@ namespace GL {
 
     public:
         // Initialize stack with a maximum capacity
-        atomic_uint_stack()
+        atomic_uint_stack() noexcept
             : nodes(
                 [](Node* ptr, size_t count, short blockN) -> void {
                     size_t starting_position = (blockN == 0) ? 0 : decltype(nodes)::block_to_total_allocsize((blockN == 0) ? 0 : blockN - 1);
@@ -135,7 +135,7 @@ namespace GL {
         }
 
         // Push a value onto the stack
-        __declspec(noinline) bool push(unsigned int value) {
+        bool push(unsigned int value) noexcept {
             while (true) {
                 // 1. Grab an available node index from the freelist
                 unsigned int node_idx = Pop(free_head);
@@ -156,7 +156,7 @@ namespace GL {
         };
 
         // Pop a value from the stack
-        __declspec(noinline) bool try_pop(unsigned int& result) {
+        bool try_pop(unsigned int& result) noexcept {
             // 1. Grab a node index from the main stack
             unsigned int node_idx = Pop(head);
             if (node_idx == INVALID) 

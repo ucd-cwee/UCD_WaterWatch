@@ -1,15 +1,17 @@
 #pragma once
-#pragma hdrstop
+
 #include <chrono>
 #include <memory>
 #include <thread>
 #include <random>
 #include <execution>
+#include <map>
+#include <concurrent_unordered_map.h>
+
 #include "util.h"
 #include "atomic_vector.h"
 #include "ticket_dispensor.h"
 #include "stopwatch.h"
-#include <map>
 #include "atomic_stack.h"
 
 namespace GL {
@@ -73,145 +75,19 @@ namespace GL {
             wakeCondition.notify_one();
         };
     };
-    // does not allocate any new memory. Utilizes pointers that are provided to hold pointers to next position in stack. 
-    class atomic_parallel_void_stack {
-        struct element_t {
-            element_t*
-                m_pNext;
-        };
-        struct container {
-            aba_problem::THead<element_t>
-                head_1;
-            aba_problem::THead<element_t>
-                head_2;
-            char
-                which;
-        };
 
-        thread_object_no_malloc<container>
-            head;
-    public:
-        atomic_parallel_void_stack() {
-            const_cast<container&>(head._default) = { aba_problem::THead<element_t>{0}, aba_problem::THead<element_t>{0}, 0 };
-            head._before_destruction = [](container& head) {
-                bool Continue = true;
-                while (Continue) {
-                    Continue = false;
-                    while (element_t* ptr = aba_problem::Pop(head.head_1)) {
-                        ::_aligned_free(ptr);
-                        Continue = true;
-                    }
-                    while (element_t* ptr = aba_problem::Pop(head.head_2)) {
-                        ::_aligned_free(ptr);
-                        Continue = true;
-                    }
-                }
-            };
-        };
-        ~atomic_parallel_void_stack() {
-            bool Continue = true;
-            while (Continue) {
-                Continue = false;
-                head.for_each([&Continue](container& this_head) {
-                    while (element_t* ptr = aba_problem::Pop(this_head.head_1)) {
-                        ::_aligned_free(ptr);
-                        Continue = true;
-                    }
-                    while (element_t* ptr = aba_problem::Pop(this_head.head_2)) {
-                        ::_aligned_free(ptr);
-                        Continue = true;
-                    }
-                });
-            }
-        };
-        void push(void* obj) {
-            element_t* new_ptr = reinterpret_cast<element_t*>(obj);
-            new_ptr->m_pNext = nullptr;
-
-            auto& thisHead = *head;
-            if (thisHead.which == 0)
-                aba_problem::Stack_Push(thisHead.head_1, new_ptr);
-            else
-                aba_problem::Stack_Push(thisHead.head_2, new_ptr);
-        };
-        void* try_pop() {
-            element_t* ptr{ nullptr };
-            container& this_head = *head;
-            if (this_head.which == 0) {
-                if (ptr = GL::aba_problem::Pop(this_head.head_1)) return ptr;
-                if (ptr = GL::aba_problem::Pop(this_head.head_2)) return ptr;
-            }
-            else {
-                if (ptr = GL::aba_problem::Pop(this_head.head_2)) return ptr;
-                if (ptr = GL::aba_problem::Pop(this_head.head_1)) return ptr;
-            }
-            return ptr;
-        };
-        void free_all() {
-            head.for_each([](container& this_head) {
-                element_t* ptr;
-                if (InterlockedExchangeNoFence8(reinterpret_cast<volatile char*>(&this_head.which), !this_head.which) == 0)
-                    while (ptr = aba_problem::Pop(this_head.head_1)) ::_aligned_free(ptr);
-                else
-                    while (ptr = aba_problem::Pop(this_head.head_2)) ::_aligned_free(ptr);
-            });
-        };
-        void free_fast() {
-            container& this_head = *head;
-            bool Continue = true;
-            element_t* ptr;
-            if (InterlockedExchangeNoFence8(reinterpret_cast<volatile char*>(&this_head.which), !this_head.which) == 0)
-                while (Continue) {
-                    Continue = false;
-                    if (ptr = aba_problem::Pop(this_head.head_1)) {
-                        ::_aligned_free(ptr);
-                        Continue = true;
-                    }
-                }
-            else
-                while (Continue) {
-                    Continue = false;
-                    if (ptr = aba_problem::Pop(this_head.head_2)) {
-                        ::_aligned_free(ptr);
-                        Continue = true;
-                    }
-                }
-        };
-        void free_some() {
-            head.for_each([](container& this_head) {
-                element_t* ptr;
-                // if (this_head.which = !this_head.which)
-                if (InterlockedExchangeNoFence8(reinterpret_cast<volatile char*>(&this_head.which), !this_head.which) == 0)
-                    if (ptr = aba_problem::Pop(this_head.head_1)) ::_aligned_free(ptr);
-                    else if (ptr = aba_problem::Pop(this_head.head_2)) ::_aligned_free(ptr);
-                });
-        };
-    };
-
-    // GL::atomic_parallel_void_stack
-        // freed_pointers; // only works because allocations are guarranteed to be aligned to 16-bytes. 
-
-    void* malloc(size_t bytes) {
+    void* malloc(size_t bytes) noexcept {
         if (bytes > (std::hardware_destructive_interference_size / 2))
             return ::_aligned_malloc(bytes, std::hardware_destructive_interference_size);
         else 
             return ::_aligned_malloc(bytes, sizeof(void*));
     };
-    void mfree(void* ptr) {
-        // if (ptr) freed_pointers.push(ptr);
+    void mfree(void* ptr) noexcept {
         if (ptr) ::_aligned_free(ptr);
     };
 
-    namespace util {        
-        
-
-        //size_t get_thread_id() {
-        //    thread_local ticket_return ticket;
-        //    thread_local size_t out{ ticket.ticket };
-        //    return out;
-        //};
-        
-        size_t get_thread_id() {
+    namespace util {         
+        size_t get_thread_id() noexcept {
             static GL::ticket_dispensor<false>* parent_ticket_dispensor{ nullptr };
             class ticket_return {
             public:
@@ -230,47 +106,14 @@ namespace GL {
             if (!out) out = ticket.ticket;
             return out;
         };
-
-//        long long get_current_epoch() {
-//#if 1
-//            static std::atomic<long long> _epoch{ clock::ms() };
-//            struct Wrap {
-//                __declspec(noinline) static void UpdateEpoch(void) {
-//                    _epoch.store(clock::ms(), std::memory_order_relaxed);
-//                };
-//            };
-//            static Taskable<Wrap::UpdateEpoch> _update_thread{};
-//            return _epoch.load(std::memory_order_relaxed);
-//#else
-//            return clock::ms();
-//#endif
-//        };
-
-        size_t get_actual_unique_thread_id() {
+        size_t get_actual_unique_thread_id() noexcept {
             thread_local size_t out{ GL::util::inline_hash(GL::util::get_current_epoch(), std::this_thread::get_id()) };
             return out;
+        };        
+        size_t get_hardware_thread_count() noexcept {
+            return static_cast<size_t>(std::thread::hardware_concurrency());
         };
 
-        /*
-         * GetOptimalCoreNumber() - Return the concurrency level on hardware
-         *
-         * This function returns the hardware concurrency level which usually
-         * means independent sets of execution contexts. On C++11 this is the
-         * return value of std::thread::hardware_concurrency, and its return value
-         * counts hyper-threaded core as two different execution units.
-         *
-         * Nevertheless, the return value of this function is considered as the
-         * optimal way of constructing an EM
-         *
-         * Please note that the EM is declared as a template which must take compile
-         * time constant as its instanciation value. This function is only used for
-         * debugging, and should not be used to derive the template argument
-         */
-        size_t get_hardware_thread_count() {
-            return std::thread::hardware_concurrency();
-        }
-
-#if 1
         static auto& rand_impl() {
             class impl_rand {
             public:
@@ -438,7 +281,7 @@ namespace GL {
             static impl_rand random_generator;
             return random_generator;
         };
-#endif
+
         // 0..1
         double rand() {
             return rand_impl().Random(0.0, 1.0);
@@ -470,55 +313,41 @@ namespace GL {
         };
 
         static long long _epoch = 0;
-        /*thread_local*/ static double _global_random = rand_impl().random_base();
+        static double _global_random = rand_impl().random_base();
         struct Wrap {
             static void UpdateEpoch(void) {
-                InterlockedExchangeNoFence64(reinterpret_cast<volatile long long*>(&_epoch), clock::ms());
+                GL::interlocked::exchange(_epoch, clock::ms());
                 double new_rand = rand_impl().random_base();
-                InterlockedExchangeNoFence64(reinterpret_cast<volatile long long*>(&_global_random), *reinterpret_cast<long long*>(&new_rand));
+                GL::interlocked::exchange(*reinterpret_cast<long long*>(&_global_random), *reinterpret_cast<long long*>(&new_rand));
             };
-            //static void PerformFree(void) {
-            //    freed_pointers.free_all();
-            //};
         };
         static Taskable<Wrap::UpdateEpoch, 50> _update_thread(L"TimeAndRandom");
-        // static Taskable<Wrap::PerformFree, 1> _free_thread(L"MemoryFree");
-        long long get_current_epoch() {
+        long long get_current_epoch() noexcept {
             return _epoch;
         };
         // 0..1
         double rand_very_fast() {
-            //return rand_impl().FastRandom(0.0, 1.0);
-            return _global_random;// = (*reinterpret_cast<unsigned long long*>(&_global_random) ^ ((*reinterpret_cast<unsigned long long*>(&_global_random) + 10101010101010) >> 11)) * 0x1.0p-53;
+            return _global_random;
         };
         // 0..max or max..0
         double rand_very_fast(double max) {
             if (0 > max) return rand_very_fast(max, 0);
-
-            //if (max >= 0) return rand_impl().FastRandom(0.0, max);
-            //else return rand_impl().FastRandom(max, 0.0);
-
-            return _global_random * max;// = (*reinterpret_cast<unsigned long long*>(&_global_random) ^ ((*reinterpret_cast<unsigned long long*>(&_global_random) + 10101010101010) >> 11)) * 0x1.0p-53 * max;
+            return _global_random * max;
         };
         // min..max or max..min
         double rand_very_fast(double min, double max) {
             if (min > max) return rand_very_fast(max, min);
-            //else return rand_impl().FastRandom(max, min);
-
             return min + ((max - min) * _global_random);
-            // return _global_random;// = min + (*reinterpret_cast<unsigned long long*>(&_global_random) ^ ((*reinterpret_cast<unsigned long long*>(&_global_random) + 10101010101010) >> 11)) * 0x1.0p-53 * (max - min);
         };
 
-
-
-        GL::type_hash_t type_hash_impl::get_next_ticket(size_t original_hash) {
-            static GL::ticket_dispensor builtin_ticket_dispensor{};
-            static std::map<size_t, GL::type_hash_t> builtin_tickets{};
-            GL::type_hash_t& out = builtin_tickets[original_hash];
-            if (out == 0) {
-                InterlockedCompareExchangeNoFence(reinterpret_cast<volatile GL::type_hash_t*>(&out), (GL::type_hash_t)(builtin_ticket_dispensor.get_ticket() | (1 << 20)), 0);
-            }
-            return out;
+        namespace type_hash_impl {
+            GL::type_hash_t get_next_ticket(size_t original_hash) noexcept {
+                static GL::ticket_dispensor builtin_ticket_dispensor;
+                static concurrency::concurrent_unordered_map<size_t, GL::type_hash_t> builtin_tickets;
+                GL::type_hash_t& out = builtin_tickets.operator[](original_hash);
+                if (out == 0) GL::interlocked::compare_exchange(out, GL::type_hash_t{ 0 }, static_cast<GL::type_hash_t>(builtin_ticket_dispensor.get_ticket() | (1 << 20)));
+                return out;
+            };
         };
     };
 };

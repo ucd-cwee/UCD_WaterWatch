@@ -1,11 +1,12 @@
+#include <queue>
+#include <map>
 #include "types.h"
 #include "ticket_dispensor.h"
 #include "atomic_vector.h"
-#include <queue>
-#include <map>
+
 
 namespace GL {
-    any::any(atomic_any const& rhs) : m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {
+    any::any(atomic_any const& rhs) noexcept : m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {
         std::shared_lock locked(rhs.mut);
 
         m_uuid = rhs.m_uuid & uuid::INV_FLAGS;
@@ -24,7 +25,7 @@ namespace GL {
     any any::instance(const atomic_any& value) noexcept {
         return value;
     };
-    atomic_any::atomic_any(any const& rhs) : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {
+    atomic_any::atomic_any(any const& rhs) noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {
         if (1) {
             m_uuid = rhs.m_uuid & uuid::INV_FLAGS;
             m_type = rhs.m_type;
@@ -58,7 +59,6 @@ namespace GL {
             uuid &= INV_FLAGS;
             if (uuid > 0) {
                 auto& ref = slots[uuid];
-                // if (!ref.data->is_pod()) 
                 ref.data = nullptr;
                 tickets.return_ticket(uuid);
             }

@@ -5,12 +5,9 @@
 #include <memory>
 #include <ShlDisp.h>
 #include <winnt.h>
-// #include "../GpuProgramming/matrix.h"
-// #include "atomic_allocator.h"
 #include "util.h"
-#include "basic_atomic_allocator.h"
 
-namespace /* atomic_shared_ptr */ GL {
+namespace GL {
     constexpr size_t MAGIC_LEN = 16;
     constexpr size_t MAGIC_MASK = 0x0000'0000'0000'FFFF;
     constexpr int CACHE_LINE_SIZE = 128;
@@ -557,7 +554,6 @@ namespace /* atomic_shared_ptr */ GL {
     template<typename T> __forceinline fast_shared_ptr<T>::fast_shared_ptr(shared_ptr<T>&& Data) : knownValue(reinterpret_cast<size_t>(Data.release_control_block()) << MAGIC_LEN), foreignPackedPtr(nullptr), data(nullptr) {
         data = reinterpret_cast<T*>(get_control_block()->Pointer());
     };
-
 };
 namespace /* hash */ std {
     template <typename T> struct hash<GL::shared_ptr<T>> {

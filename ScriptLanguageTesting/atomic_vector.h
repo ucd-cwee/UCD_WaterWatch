@@ -863,7 +863,7 @@ namespace GL {
         atomic_constructable_batch_vector(atomic_constructable_batch_vector&&) = delete;
         atomic_constructable_batch_vector& operator=(atomic_constructable_batch_vector const&) = delete;
         atomic_constructable_batch_vector& operator=(atomic_constructable_batch_vector&&) = delete;
-        __declspec(noinline) ~atomic_constructable_batch_vector() noexcept {
+        ~atomic_constructable_batch_vector() noexcept {
             for (int blockN = 0; blockN < max_num_buckets; ++blockN) {
                 if (blocks[blockN]) {
                     if constexpr (!std::is_pod_v<T>) {
@@ -955,10 +955,10 @@ namespace GL {
 
             return position;
         };
-        size_t size() const {
+        size_t size() const noexcept {
             return std::max(valid_pos, current_size);
         };
-        element_t& get_or_make(size_t index) {
+        element_t& get_or_make(size_t index) noexcept {
             grow_to_at_least(index + 1);
             return at(index);
         };

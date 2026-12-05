@@ -1,31 +1,43 @@
 #pragma once
-#pragma hdrstop
-#include <stdint.h>
-#include <chrono>
-#include <ShlDisp.h>
-#include <winnt.h>
 #include <string>
-#include <memory>
 #include <iostream>
-#include "strings.h"
 
 namespace GL {
-	namespace clock {
-		// seconds since boot
-		long long s();
-		// milliseconds since boot
-		long long ms();
-		// microseconds since boot
-		long long us();
-		// nanoseconds since boot
-		long long ns();
+	/// <summary>
+	/// Utility namespace with support for getting the current time since boot from the computer.
+	/// </summary>
+	namespace clock {		
+		/// <summary>
+		/// seconds since computer boot
+		/// </summary>
+		/// <returns>long long</returns>
+		long long s() noexcept; 
+		/// <summary>
+		/// milliseconds since computer boot
+		/// </summary>
+		/// <returns>long long</returns>
+		long long ms() noexcept; 
+		/// <summary>
+		/// microseconds since computer boot
+		/// </summary>
+		/// <returns>long long</returns>
+		long long us() noexcept; 
+		/// <summary>
+		/// nanoseconds since computer boot
+		/// </summary>
+		/// <returns>long long</returns>
+		long long ns() noexcept; 
 	};
+	
+	/// <summary>
+	/// Utility class to support timing of activities in real-time.
+	/// </summary>
 	class stopwatch {
 	public:
-		stopwatch() : t0{ clock::ns() }, t1{ 0 } {};
-		stopwatch(stopwatch const& rhs) : t0{ rhs.t0 }, t1{ rhs.t1 } {};
+		stopwatch() noexcept : t0{ clock::ns() }, t1{ 0 } {};
+		stopwatch(stopwatch const& rhs) noexcept : t0{ rhs.t0 }, t1{ rhs.t1 } {};
 		stopwatch(stopwatch && rhs) noexcept : t0{ rhs.t0 }, t1{ rhs.t1 } {};
-		stopwatch& operator=(stopwatch const& rhs) {
+		stopwatch& operator=(stopwatch const& rhs) noexcept {
 			t0 = rhs.t0;
 			t1 = rhs.t1;
 			return *this;
@@ -35,31 +47,26 @@ namespace GL {
 			t1 = rhs.t1;
 			return *this;
 		};
-		~stopwatch() {
+		~stopwatch() noexcept {
 			t0 = 0;
 			t1 = 0;
 		};
 
-		// resets the timer to start "now"
-		__forceinline long long reset() { 
-			GL::interlocked::exchange(t0, clock::ns());
-			return t0;
-		};
-		// stops the timer and returns the time passed since in seconds
-		long double stop() { 
-			GL::interlocked::exchange(t1, clock::ns());
-			if (t0 >= t1) 
-				return 0.0l;
-			else 
-				return static_cast<long double>(t1 - t0) / 1000000000.0; 
-		};
-		// does not stop the timer, but does return the time passed since in seconds
-		long double check() const { 
-			// if (t1 < t0) InterlockedExchange64(reinterpret_cast<volatile long long*>(&const_cast<stopwatch*>(this)->t1), clock::ns()); // const_cast<stopwatch*>(this)->t1 = clock::ns();
-			long long c = clock::ns();
-			if (t0 >= c) return 0.0l;
-			else return static_cast<long double>(c - t0) / 1000000000.0;
-		};
+		/// <summary>
+		/// resets the timer to start "now"
+		/// </summary>
+		/// <returns>the current time since boot, in nanoseconds</returns>
+		long long reset() noexcept;
+		/// <summary>
+		/// stops the timer and returns the time passed since the last reset.
+		/// </summary>
+		/// <returns>the time passed since the timer started, in seconds</returns>
+		long double stop() noexcept;
+		/// <summary>
+		/// does not stop the timer, but does return the time passed since the last reset.
+		/// </summary>
+		/// <returns>the time passed since the timer started, in seconds</returns>
+		long double check() const noexcept;
 
 		static auto debug_timer() {
 			class wrapper {
@@ -86,8 +93,7 @@ namespace GL {
 			return wrapper();
 		};
 
-		template <size_t N>
-		__forceinline static auto debug_timer(const char(&additional_message_content)[N]) {
+		template <size_t N> static auto debug_timer(const char(&additional_message_content)[N]) {
 			class wrapper {
 			private:
 				long long startTime;
@@ -119,8 +125,7 @@ namespace GL {
 			return wrapper(additional_message_content);
 		};
 
-		template<typename T>
-		__forceinline static auto debug_timer(T const& additional_message_content) {
+		template<typename T> static auto debug_timer(T const& additional_message_content) {
 			class wrapper {
 			private:
 				long long startTime;
@@ -152,9 +157,8 @@ namespace GL {
 			return wrapper(additional_message_content);
 		};
 
-	// private:
+	private:
 		long long t0;
 		long long t1;
 	};
-
 };

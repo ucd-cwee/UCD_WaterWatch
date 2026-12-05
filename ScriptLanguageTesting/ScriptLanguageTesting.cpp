@@ -484,7 +484,31 @@ int main() {
         std::cout << 20_ac * 10_ft << std::endl;
         std::cout << GL::mile(1.0_sq_mi / GL::foot(1_mi)) << std::endl;
         std::cout << 100.0_sq_ft / 10_ft << std::endl;
-        std::cout << GL::fahrenheit(100_degC) + 100_degC << std::endl;
+        std::cout << (GL::fahrenheit(100_degC) + 100_degC).abbreviation() << std::endl;
+
+        //for (auto& x : GL::value(GL::fahrenheit(100_degC)).abbreviations_to_type()) {
+        //    std::cout << *x.first << std::endl;
+        //}
+
+        GL::value(GL::fahrenheit(100_degC)).abbreviation();
+        
+
+        std::cout << GL::fahrenheit(100_degC).load().m_bits.si_unit << std::endl;
+        std::cout << GL::fahrenheit(100_degC).load().m_bits.impl_unit << std::endl;
+        auto& si_unit = GL::value::get_si_unit(GL::fahrenheit(100_degC).load().m_bits.si_unit);
+        std::cout << si_unit.CELSIUS << std::endl;
+        std::cout << si_unit.hash << std::endl;
+        for (auto& x : si_unit.implimented_units) {
+            std::cout << x.first << std::endl;
+            std::cout << x.second.abbreviation << std::endl;
+            std::cout << x.second.name << std::endl;
+            std::cout << x.second.hash << std::endl;
+        }
+
+        std::cout << (100.0_sq_ft / 10_in).abbreviation() << std::endl;
+
+        std::cout << GL::type_of<decltype(100.0_sq_ft / 10_ft)>().name() << std::endl;
+        std::cout << GL::type_of<decltype(100.0_sq_ft / 10_in)>().name() << std::endl;
 
         // 0.234881 / 0.033554 
         if (1){

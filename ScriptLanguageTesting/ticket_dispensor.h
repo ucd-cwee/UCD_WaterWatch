@@ -136,9 +136,9 @@ namespace GL {
     public:
         class ScopedTicket {
         public:
-            ScopedTicket()
+            ScopedTicket() noexcept
                 : _index(0), _parent(nullptr) {};
-            ScopedTicket(size_t index, ticket_dispensor& parent)
+            ScopedTicket(size_t index, ticket_dispensor& parent) noexcept
                 : _index(index), _parent(&parent) {};
             ScopedTicket(ScopedTicket const& rhs) = delete;
             ScopedTicket(ScopedTicket&& rhs) noexcept
@@ -154,7 +154,7 @@ namespace GL {
                 rhs._index = 0;
                 return *this;
             };
-            ~ScopedTicket() {
+            ~ScopedTicket() noexcept {
                 if (_index)
                     _parent->return_ticket(_index);
             };
@@ -174,7 +174,7 @@ namespace GL {
 
 
     public:
-        size_t num_tickets() const {
+        size_t num_tickets() const noexcept {
             if constexpr (perform_count) {
                 return count.load();
             }
@@ -182,10 +182,10 @@ namespace GL {
                 return indexes.load() + 1;
             }
         };
-        __declspec(noinline) ScopedTicket get_scoped_ticket() {
+        ScopedTicket get_scoped_ticket() noexcept {
             return ScopedTicket(get_ticket(), *this);
         };
-        __declspec(noinline) size_t get_ticket() {
+        size_t get_ticket() noexcept {
             unsigned int out;
             if (!queue.try_pop(out)) {
                 out = (unsigned int)++indexes;
@@ -195,7 +195,7 @@ namespace GL {
             }
             return out;
         };
-        __declspec(noinline) void return_ticket(size_t ticket) {
+        void return_ticket(size_t ticket) noexcept {
             if constexpr (perform_count) {
                 --count;
             }
