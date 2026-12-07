@@ -403,8 +403,7 @@ static constexpr decltype(SystemLeakRatePerMile) LeakRatePerMile = connectionLea
 static constexpr auto PowExample = (100_psi).constexpr_pow(GL::literals::exponent_t<GL::cmath::constexpr_double_to_uint64((double)(float)N1)>{}).round(5);
 static constexpr GL::cfs_per_ft ConversionExample = (GL::cfs_per_ft(100) * GL::cfs_per_ft(1.0) - GL::square_cfs_per_ft(1.0)).constexpr_pow(0.5_exp);
 
-
-static constexpr auto example123 = 2_kg * 4_JpkgC * (80_degC - 20_degC);
+static constexpr GL::joule example123 = 2_kg * 4_JpkgC * (80_degC - 20_degC);
 
 static constexpr auto fluid_dynamic_viscosity = 0.001_Pa * 1_s;
 static constexpr GL::meter fluid_channel_height = 1_cm;
@@ -455,6 +454,10 @@ int main() {
             //}).wait();
         }
 #endif
+        GL::joule example123_runtime = GL::value(2_kg) * GL::value(4_JpkgC) * (GL::value(80_degC) - GL::value(20_degC));
+        std::cout << example123 << std::endl;
+        std::cout << example123_runtime << std::endl;
+
         ::Sleep(1000);
 
         for (GL::foot L = 999_ft; L > 1_ft; L -= 1_ft) {
@@ -484,31 +487,34 @@ int main() {
         std::cout << 20_ac * 10_ft << std::endl;
         std::cout << GL::mile(1.0_sq_mi / GL::foot(1_mi)) << std::endl;
         std::cout << 100.0_sq_ft / 10_ft << std::endl;
+
+        std::cout << GL::value(100.0_sq_ft) / 10_in << std::endl;
+        std::cout << 100.0_sq_ft / 10_in << std::endl;
+        std::cout << GL::value(100.0_sq_ft / 10_in) << std::endl;
+        std::cout << GL::value(100.0_sq_ft) / 10_in << std::endl;
+
+        std::cout << GL::value(100.0_W) * 1_hr << std::endl;
+        std::cout << 100.0_W * 1_hr << std::endl;
+        std::cout << GL::value(100.0_W * 1_hr) << std::endl;
+        std::cout << GL::value(100.0_W) * 1_hr << std::endl;
+
+        std::cout << GL::value(100.0_J) * 1_hr << std::endl;
+        std::cout << 100.0_J * 1_hr << std::endl;
+        std::cout << GL::value(100.0_J * 1_hr) << std::endl;
+        std::cout << GL::value(100.0_J) * 1_hr << std::endl;
+
         std::cout << (GL::fahrenheit(100_degC) + 100_degC).abbreviation() << std::endl;
+        std::cout << GL::fahrenheit(100_degC) + 100_degC << std::endl;
+        std::cout << GL::value(GL::fahrenheit(100_degC)) << std::endl;
 
-        //for (auto& x : GL::value(GL::fahrenheit(100_degC)).abbreviations_to_type()) {
-        //    std::cout << *x.first << std::endl;
-        //}
+        std::cout << GL::foot(10).constexpr_pow(3_exp) << std::endl;
+        std::cout << GL::foot(10).constexpr_pow(3.5_exp) << std::endl;
+        std::cout << GL::value(GL::foot(10)).pow(3.0) << std::endl;
+        std::cout << GL::value(GL::foot(10)).pow(3.5) << std::endl;
+        std::cout << GL::value(GL::foot(10)).pow(3.0_n) << std::endl;
+        std::cout << GL::value(GL::foot(10)).pow(3.5_n) << std::endl;
 
-        GL::value(GL::fahrenheit(100_degC)).abbreviation();
-        
 
-        std::cout << GL::fahrenheit(100_degC).load().m_bits.si_unit << std::endl;
-        std::cout << GL::fahrenheit(100_degC).load().m_bits.impl_unit << std::endl;
-        auto& si_unit = GL::value::get_si_unit(GL::fahrenheit(100_degC).load().m_bits.si_unit);
-        std::cout << si_unit.CELSIUS << std::endl;
-        std::cout << si_unit.hash << std::endl;
-        for (auto& x : si_unit.implimented_units) {
-            std::cout << x.first << std::endl;
-            std::cout << x.second.abbreviation << std::endl;
-            std::cout << x.second.name << std::endl;
-            std::cout << x.second.hash << std::endl;
-        }
-
-        std::cout << (100.0_sq_ft / 10_in).abbreviation() << std::endl;
-
-        std::cout << GL::type_of<decltype(100.0_sq_ft / 10_ft)>().name() << std::endl;
-        std::cout << GL::type_of<decltype(100.0_sq_ft / 10_in)>().name() << std::endl;
 
         // 0.234881 / 0.033554 
         if (1){

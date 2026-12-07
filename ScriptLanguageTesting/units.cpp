@@ -37,8 +37,7 @@ namespace GL {
 #ifdef DECL_UNIT_LITERALS
 #define DerivedUnitType(type, category, abbreviation, Ratio, Translation) \
     static const auto* type ## _pkg{ &GL::value::get_si_unit(value::Categories::##category##::unitType_m[0], value::Categories::##category##::unitType_m[1], value::Categories::##category##::unitType_m[2], value::Categories::##category##::unitType_m[3], value::Categories::##category##::unitType_m[4], value::Categories::##category##::unitType_m[5]).get_impl_unit(Ratio, Translation, #type, #abbreviation) }; \
-    static bool type ## _added_to_base { GL::type_of< type >().add_base(GL::type_of<GL::value>()) && GL::type_of< type >().try_update_name( #type ) && abbreviation_to_type_map.insert({#abbreviation, GL::any::instance(GL:: type()) }).second }; \
-    value::package type ## ::unique_pkg() { return type ## _pkg->default_bits; };
+    static bool type ## _added_to_base { GL::type_of< type >().add_base(GL::type_of<GL::value>()) && GL::type_of< type >().try_update_name( #type ) && abbreviation_to_type_map.insert({#abbreviation, GL::any::instance(GL:: type()) }).second };
 
 #define DerivedUnitTypeWithMetricPrefix(type, category, abbreviation, ratio, Translation, prefix, prefix_abbrev) \
     DerivedUnitType(prefix ## type, category, prefix_abbrev ## abbreviation, ratio * CalculateMetricPrefixV(prefix), Translation)
