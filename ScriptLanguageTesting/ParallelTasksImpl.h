@@ -303,16 +303,17 @@ protected:
 				}(std::integral_constant<std::size_t, Is>{}), ...); // Fold expression over the comma operator
 		}
 
-		//template <std::size_t... Is>
-		static /*__forceinline*/ void update_dispatch_index(impl::job_argument& _args/*, std::index_sequence<Is...>*/) {
+		static void update_dispatch_index(impl::job_argument& _args) {
 			if constexpr (dispatch_multiple && (DetermineProcessingState<0>() == 0)) {			
 				if constexpr (sizeof(long long) >= sizeof(std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>)) {
-					reinterpret_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>&>(_args.group_id) = _args.job_index + static_cast<id::TaskBase*>(_args.task_memory)->_offset;
+					reinterpret_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>&>(_args.group_id) = 
+						_args.job_index + static_cast<id::TaskBase*>(_args.task_memory)->_offset;
 					FunctionTraits::override_caching<0>(&_args.group_id, static_cast<char*>(_args.group_memory));
 				}
-				else {
-					*static_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>*>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[0].ptr()) = _args.job_index + static_cast<id::TaskBase*>(_args.task_memory)->_offset;
-				}
+				else 
+					*static_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>*>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[0].ptr()) = 
+					    _args.job_index + static_cast<id::TaskBase*>(_args.task_memory)->_offset;
+				
 				
 				//([&](auto i_constant) {
 				//	constexpr std::size_t Is_val = decltype(i_constant)::value;
@@ -323,19 +324,16 @@ protected:
 			}
 		}
 
-		//template <std::size_t... Is>
-		static /*__forceinline*/ void increment_dispatch_index(impl::job_argument& _args/*, std::index_sequence<Is...>*/) {
+		static void increment_dispatch_index(impl::job_argument& _args) {
 			if constexpr (dispatch_multiple && (DetermineProcessingState<0>() == 0)) {
-				if constexpr (sizeof(long long) >= sizeof(std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>)) {
-					++reinterpret_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>&>(_args.group_id);
-				}
-				else {
-					++*static_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>*>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[0].ptr());
-				}
+				if constexpr (sizeof(long long) >= sizeof(std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>)) 
+					++reinterpret_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>&>(_args.group_id);				
+				else 
+					++*static_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>*>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[0].ptr());				
 			}
 		}
 
-		static /*__forceinline*/ void DoTask(impl::job_argument& _args) {
+		static void DoTask(impl::job_argument& _args) {
 			if (_args.group_index == 0) {
 				for (auto& parent_id : static_cast<id::TaskBase*>(_args.task_memory)->_parent_uuid)
 					if ((parent_id & id::INV_FLAGS) > 0)
@@ -344,7 +342,7 @@ protected:
 				// Starting a group, we have a responsibility to cache the arguments. 		
 				do_supplement_caching(_args, std::make_index_sequence<FunctionTraits::numArgs>{});
 				if constexpr (dispatch_multiple) {
-					update_dispatch_index(_args/*, std::make_index_sequence<FunctionTraits::numArgs>{}*/);
+					update_dispatch_index(_args);
 				}
 
 				// perform the call using the cached arguments
@@ -362,7 +360,7 @@ protected:
 			}
 			else {
 				if constexpr (dispatch_multiple) {
-					increment_dispatch_index(_args/*, std::make_index_sequence<FunctionTraits::numArgs>{}*/);
+					increment_dispatch_index(_args);
 				}
 				(void)FunctionTraits::cached_call(static_cast<char*>(_args.group_memory), (decltype(FunctionTraits::m_attr))static_cast<id::TaskBase*>(_args.task_memory)->_function_pointer);
 			}

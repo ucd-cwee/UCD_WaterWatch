@@ -10,16 +10,16 @@
 #include "atomic_tree.h"
 
 namespace GL {
-    template <typename Key, typename Value, short max_length>
+    template <typename Key, typename Value, int max_length>
     class fixed_map {
     private:
         alignas(64) Key keys[max_length]{};
         Value values[max_length]{};
-        int current_length{ 0 }; // Use int instead of short to avoid 16-bit register stalls
+        int current_length{ 0 };
         Value(*make_value)(Key const&);
 
-        static_assert(std::is_trivial_v<Key>&& std::is_standard_layout_v<Key>, "Key type must be POD");
-        static_assert(std::is_trivial_v<Value>&& std::is_standard_layout_v<Value>, "Value type must be POD");
+        static_assert(std::is_trivial_v<Key> && std::is_standard_layout_v<Key>, "Key type must be POD");
+        static_assert(std::is_trivial_v<Value> && std::is_standard_layout_v<Value>, "Value type must be POD");
         static_assert(max_length > 1 && max_length <= 64, "Length must be between 2 and 64");
 
         // Pass small keys by value so they stay in CPU registers
@@ -33,7 +33,7 @@ namespace GL {
         template <typename T, typename U>
         struct has_equality<T, U, std::void_t<decltype(std::declval<const T&>() == std::declval<const U&>())>> : std::true_type {};
 
-        __declspec(noinline) static bool are_equal(KeyParam a, KeyParam b) {
+        __forceinline static bool are_equal(KeyParam a, KeyParam b) noexcept {
             if constexpr (has_equality<Key, Key>::value) {
                 return a == b;
             }
@@ -65,7 +65,135 @@ namespace GL {
             else {
                 return std::memcmp(&a, &b, sizeof(Key)) == 0;
             }
-        }
+        };
+
+        __forceinline static uint64_t compute_match_mask(const Key* __restrict keys, KeyParam key) noexcept {
+            // 1. Fast SIMD path for trivially copyable 1, 2, 4, or 8-byte keys
+            // (Assumes standard value equality matches byte equality; safe for integers/pointers/PODs)
+            if constexpr (std::is_trivially_copyable_v<Key> && !std::is_floating_point_v<Key> &&
+                (sizeof(Key) == 1 || sizeof(Key) == 2 || sizeof(Key) == 4 || sizeof(Key) == 8)) {
+                using IntType = std::conditional_t<sizeof(Key) == 1, uint8_t,
+                    std::conditional_t<sizeof(Key) == 2, uint16_t,
+                    std::conditional_t<sizeof(Key) == 4, uint32_t, uint64_t>>>;
+
+                IntType target;
+                std::memcpy(&target, &key, sizeof(Key));
+                const auto* ptr = reinterpret_cast<const IntType*>(keys);
+
+                uint64_t match_mask = 0;
+                int i = 0;
+
+#if defined(__AVX2__)
+                if constexpr (sizeof(Key) == 1) {
+                    const __m256i v_target = _mm256_set1_epi8(target);
+                    for (; i + 32 <= max_length; i += 32) {
+                        __m256i v_keys = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+                        uint32_t mask = static_cast<uint32_t>(_mm256_movemask_epi8(_mm256_cmpeq_epi8(v_keys, v_target)));
+                        match_mask |= (static_cast<uint64_t>(mask) << i);
+                    }
+                }
+                else if constexpr (sizeof(Key) == 2) {
+                    const __m256i v_target = _mm256_set1_epi16(target);
+                    for (; i + 16 <= max_length; i += 16) {
+                        __m256i v_keys = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+                        __m256i cmp = _mm256_cmpeq_epi16(v_keys, v_target);
+                        // Pack 16-bit lane masks down to 8-bit lanes
+                        __m256i packed = _mm256_packs_epi16(cmp, _mm256_setzero_si256());
+                        packed = _mm256_permute4x64_epi64(packed, _MM_SHUFFLE(3, 1, 2, 0));
+                        uint32_t mask = static_cast<uint16_t>(_mm256_movemask_epi8(packed));
+                        match_mask |= (static_cast<uint64_t>(mask) << i);
+                    }
+                }
+                else if constexpr (sizeof(Key) == 4) {
+                    const __m256i v_target = _mm256_set1_epi32(target);
+                    for (; i + 8 <= max_length; i += 8) {
+                        __m256i v_keys = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+                        __m256i cmp = _mm256_cmpeq_epi32(v_keys, v_target);
+                        // Extract the MSB of each 32-bit float/int lane directly via movemask_ps
+                        uint32_t mask = static_cast<uint32_t>(_mm256_movemask_ps(_mm256_castsi256_ps(cmp)));
+                        match_mask |= (static_cast<uint64_t>(mask) << i);
+                    }
+                }
+                else if constexpr (sizeof(Key) == 8) {
+                    const __m256i v_target = _mm256_set1_epi64x(target);
+                    for (; i + 4 <= max_length; i += 4) {
+                        __m256i v_keys = _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr + i));
+                        __m256i cmp = _mm256_cmpeq_epi64(v_keys, v_target);
+                        // Extract the MSB of each 64-bit lane directly via movemask_pd
+                        uint32_t mask = static_cast<uint32_t>(_mm256_movemask_pd(_mm256_castsi256_pd(cmp)));
+                        match_mask |= (static_cast<uint64_t>(mask) << i);
+                    }
+                }
+#elif defined(__SSE2__) || defined(_M_X64) || (defined(_M_IX86_FP) && _M_IX86_FP >= 2)
+                if constexpr (sizeof(Key) == 1) {
+                    const __m128i v_target = _mm_set1_epi8(target);
+                    for (; i + 16 <= max_length; i += 16) {
+                        __m128i v_keys = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + i));
+                        uint32_t mask = static_cast<uint32_t>(_mm_movemask_epi8(_mm_cmpeq_epi8(v_keys, v_target)));
+                        match_mask |= (static_cast<uint64_t>(mask) << i);
+                    }
+                }
+                else if constexpr (sizeof(Key) == 2) {
+                    const __m128i v_target = _mm_set1_epi16(target);
+                    for (; i + 8 <= max_length; i += 8) {
+                        __m128i v_keys = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + i));
+                        __m128i cmp = _mm_cmpeq_epi16(v_keys, v_target);
+                        __m128i packed = _mm_packs_epi16(cmp, _mm_setzero_si128());
+                        uint32_t mask = static_cast<uint8_t>(_mm_movemask_epi8(packed));
+                        match_mask |= (static_cast<uint64_t>(mask) << i);
+                    }
+                }
+                else if constexpr (sizeof(Key) == 4) {
+                    const __m128i v_target = _mm_set1_epi32(target);
+                    for (; i + 4 <= max_length; i += 4) {
+                        __m128i v_keys = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + i));
+                        __m128i cmp = _mm_cmpeq_epi32(v_keys, v_target);
+                        uint32_t mask = static_cast<uint32_t>(_mm_movemask_ps(_mm_castsi128_ps(cmp)));
+                        match_mask |= (static_cast<uint64_t>(mask) << i);
+                    }
+                }
+                else if constexpr (sizeof(Key) == 8) {
+                    // Uses baseline SSE2 32-bit compare + bit-masking (no SSE4.1 _mm_cmpeq_epi64 required)
+                    const __m128i v_target = _mm_set1_epi64x(target);
+                    for (; i + 2 <= max_length; i += 2) {
+                        __m128i v_keys = _mm_loadu_si128(reinterpret_cast<const __m128i*>(ptr + i));
+                        __m128i cmp32 = _mm_cmpeq_epi32(v_keys, v_target);
+                        // Both 32-bit halves of a 64-bit lane must be equal
+                        uint32_t m32 = static_cast<uint32_t>(_mm_movemask_ps(_mm_castsi128_ps(cmp32)));
+                        uint64_t mask = ((m32 & 0b0011) == 0b0011 ? 1ULL : 0ULL) |
+                            ((m32 & 0b1100) == 0b1100 ? 2ULL : 0ULL);
+                        match_mask |= (mask << i);
+                    }
+                }
+#endif
+                // Scalar cleanup tail (also acts as portable fallback when AVX2 is disabled)
+                for (; i < max_length; ++i) {
+                    match_mask |= (static_cast<uint64_t>(ptr[i] == target) << i);
+                }
+                return match_mask;
+            }
+
+            // 2. Optimized 16-byte path: hoist target `key` into a register ONCE outside the loop
+            else if constexpr (!has_equality<Key, Key>::value && sizeof(Key) == 16) {
+                const __m128i v_target = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&key));
+                uint64_t match_mask = 0;
+                for (int i = 0; i < max_length; ++i) {
+                    __m128i v_key = _mm_loadu_si128(reinterpret_cast<const __m128i*>(&keys[i]));
+                    bool eq = (_mm_movemask_epi8(_mm_cmpeq_epi8(v_key, v_target)) == 0xFFFF);
+                    match_mask |= (static_cast<uint64_t>(eq) << i);
+                }
+                return match_mask;
+            }
+
+            // 3. Generic fallback for complex types (std::string, custom operator==, >16B structs)
+            else {
+                uint64_t match_mask = 0;
+                for (int i = 0; i < max_length; ++i) {
+                    match_mask |= (static_cast<uint64_t>(are_equal(keys[i], key)) << i);
+                }
+                return match_mask;
+            }
+        };
 
     public:
         fixed_map(Value(*make_value_f)(Key const&) = +[](Key const&) -> Value { return {}; }) : make_value{ make_value_f } {};
@@ -75,29 +203,30 @@ namespace GL {
         fixed_map& operator=(fixed_map&&) noexcept = delete;
         ~fixed_map() = default;
 
-        __declspec(noinline) short find(KeyParam key) {
+        int find(KeyParam key) const noexcept {
             if (current_length == 0) return -1;
 
-            // Build a bitmask of all matching slots across the fixed-size array (branchless!)
-            uint64_t match_mask = 0;
-            for (int i = 0; i < max_length; ++i) {
-                match_mask |= (uint64_t(are_equal(keys[i], key)) << i);
-            }
+            // bitmask of all matching slots
+            uint64_t match_mask = compute_match_mask(&keys[0], key);// = 0;
+            //for (int i = 0; i < max_length; ++i) {
+            //    uint64_t eq = static_cast<uint64_t>(are_equal(keys[i], key));
+            //    match_mask |= (eq << i);
+            //}
 
-            // Mask out uninitialized slots at indices >= current_length
+            // mask out uninitialized slots
             uint64_t valid_mask = (current_length == 64) ? ~0ULL : ((1ULL << current_length) - 1);
             match_mask &= valid_mask;
 
             if (match_mask == 0) return -1;
 
-            // Return the highest matching index (matches your original reverse-search order)
+            // Return the highest matching index
             unsigned long index;
             _BitScanReverse64(&index, match_mask);
-            return static_cast<short>(index);
+            return static_cast<int>(index);
         };
-        __declspec(noinline) Value& insert(Key const& key, Value&& value) {
+        Value& insert(KeyParam key, Value&& value) noexcept {
             if (current_length >= max_length) {
-                for (short i = 0; i < (max_length - 1); ++i) {
+                for (int i = 0; i < (max_length - 1); ++i) {
                     keys[i] = keys[i + 1];
                     values[i] = values[i + 1];
                 }
@@ -109,11 +238,11 @@ namespace GL {
                 return values[current_length++] = std::forward<Value>(value);
             }
         };
-        __declspec(noinline) Value& find_or_insert(Key const& key) {
-            if (short i = find(key); i >= 0) return values[i];
+        Value& find_or_insert(KeyParam key) noexcept {
+            if (int i = find(key); i >= 0) return values[i];
             else return insert(key, make_value(key));
         };
-        __declspec(noinline) Value& operator[](Key const& key) {
+        Value& operator[](KeyParam key) noexcept {
             return find_or_insert(key);
         };
     };
@@ -544,9 +673,6 @@ namespace GL{
             struct bitset2 {
                 uint32_t unit_hash; // hash for unique unit. 
                 float val; // as float
-                //constexpr bitset2() noexcept : unit_hash{ 0ull }, val{ 0.0f } {};
-                //constexpr bitset2(uint32_t h, float v) noexcept : unit_hash{ h }, val{ v } {};
-                //constexpr bitset2(bitset2 const& v) noexcept : unit_hash{ v.unit_hash }, val{ v.val } {};
             };
 
             bitset2
@@ -685,9 +811,9 @@ namespace GL{
                 uint16_t impl_hash = (((hash == 0) || ((ratio + translation) == 0)) ? 0 : si_unit::calc_impl_hash(ratio + translation));
                 impl_unit& out = implimented_units.operator[](impl_hash);
                 if (std::memcmp(&out.hash, &impl_hash, sizeof(uint16_t)) != 0) {
-                    if (abbreviation == "") {
-                        std::cout << "STOP HERE " << __LINE__ << std::endl;
-                    }
+                    //if (abbreviation == "") {
+                    //    std::cout << "STOP HERE " << __LINE__ << std::endl;
+                    //}
                     if (GL::interlocked::compare_exchange(out.hash, std::numeric_limits< uint16_t>::max(), impl_hash)) {
                         out.ratio = ratio;
                         out.translation = translation;
@@ -797,11 +923,11 @@ namespace GL{
         // return the SI ratio of the current type. 
         static impl_unit const& impl(package const& pkg) {
             impl_unit& out = get_si_unit(pkg.m_bits.si_unit).implimented_units.operator[](pkg.m_bits.impl_unit);            
-#if 1
-            if (std::memcmp(&out.hash, &pkg.m_bits.impl_unit, sizeof(uint16_t)) != 0) {
-                std::cout << "STOP HERE " << __LINE__ << std::endl;
-            }
-#endif
+//#if 1
+//            if (std::memcmp(&out.hash, &pkg.m_bits.impl_unit, sizeof(uint16_t)) != 0) {
+//                std::cout << "STOP HERE " << __LINE__ << std::endl;
+//            }
+//#endif
             return out;
         };
     protected:
@@ -1125,12 +1251,12 @@ namespace GL{
         };
 
         template <bool multiplication = true> static package compound_units(package lhs, package rhs) {
-            static thread_local fixed_map< uint32_t, impl_unit*, 4> impl_unit_type_cache(+[](uint32_t const& hash) __declspec(noinline) -> impl_unit* {
+            static thread_local fixed_map< uint32_t, impl_unit*, 8> impl_unit_type_cache(+[](uint32_t const& hash) __declspec(noinline) -> impl_unit* {
                 GL::value::package pkg{ GL::value::package::bitset2{ hash, 0.0f } };
                 auto& out = get_si_unit(pkg.m_bits.si_unit).implimented_units[pkg.m_bits.impl_unit];
-                if (std::memcmp(&out.hash, &pkg.m_bits.impl_unit, sizeof(uint16_t)) != 0) {
-                    std::cout << "STOP HERE " << __LINE__ << std::endl;;
-                }
+                //if (std::memcmp(&out.hash, &pkg.m_bits.impl_unit, sizeof(uint16_t)) != 0) {
+                //    std::cout << "STOP HERE " << __LINE__ << std::endl;;
+                //}
                 return &out;
             });
             struct impl_search_cache_wrap {
@@ -1141,7 +1267,7 @@ namespace GL{
                     return (si_unit == rhs.si_unit) && (desired_ratio == rhs.desired_ratio) && (if_fail_search_ratio == rhs.if_fail_search_ratio);
                 };
             };
-            static thread_local fixed_map< impl_search_cache_wrap, impl_unit*, 4> impl_search_cache(+[](impl_search_cache_wrap const& hash) __declspec(noinline) -> impl_unit* {
+            static thread_local fixed_map< impl_search_cache_wrap, impl_unit*, 8> impl_search_cache(+[](impl_search_cache_wrap const& hash) __declspec(noinline) -> impl_unit* {
                 auto& new_si_units = *hash.si_unit;
                 impl_unit* _impl_unit = new_si_units.try_get_impl_unit(hash.desired_ratio);
                 if (!_impl_unit) _impl_unit = new_si_units.try_get_nearest_impl_unit(hash.if_fail_search_ratio);
@@ -1171,7 +1297,7 @@ namespace GL{
                 };
             };
             if constexpr (multiplication) {
-                static thread_local fixed_map< new_si_wrap, si_unit*, 4> new_si_cache(+[](new_si_wrap const& hash) __declspec(noinline) -> si_unit* {
+                static thread_local fixed_map< new_si_wrap, si_unit*, 8> new_si_cache(+[](new_si_wrap const& hash) __declspec(noinline) -> si_unit* {
                     auto& lhs_si_units = get_si_unit(hash.lhs_unit_hash);
                     auto& rhs_si_units = get_si_unit(hash.rhs_unit_hash);
                     si_unit& new_si_units = get_si_unit(
@@ -1215,7 +1341,7 @@ namespace GL{
                 }
             }
             else {
-                static thread_local fixed_map< new_si_wrap, si_unit*, 4> new_si_cache(+[](new_si_wrap const& hash) -> si_unit* {
+                static thread_local fixed_map< new_si_wrap, si_unit*, 8> new_si_cache(+[](new_si_wrap const& hash) -> si_unit* {
                     auto& lhs_si_units = get_si_unit(hash.lhs_unit_hash);
                     auto& rhs_si_units = get_si_unit(hash.rhs_unit_hash);
                     auto& new_si_units = get_si_unit(
@@ -1234,8 +1360,7 @@ namespace GL{
                 double desired_ratio = (lhs_impl.translation + lhs_impl.ratio) / (rhs_impl.translation + rhs_impl.ratio);
                 double if_fail_search_ratio = ((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) / ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio);
                 impl_unit*& _impl_unit = impl_search_cache[impl_search_cache_wrap{ &new_si_units, desired_ratio, if_fail_search_ratio }];
-                if (_impl_unit) {
-                    // found or found nearby
+                if (_impl_unit) { // found or found nearby                    
                     return package{ package::bitset{
                         new_si_units.hash,
                         _impl_unit->hash,
@@ -1282,9 +1407,9 @@ namespace GL{
                     , lhs_si_units.RADIANS * rhs
                 );
                 auto& lhs_impl = lhs_si_units.implimented_units.operator[](lhs.m_bits.impl_unit);
-                if (std::memcmp(&lhs_impl.hash, &lhs.m_bits.impl_unit, sizeof(uint16_t)) != 0) {
-                    std::cout << "STOP HERE " << __LINE__ << std::endl;;
-                }
+                //if (std::memcmp(&lhs_impl.hash, &lhs.m_bits.impl_unit, sizeof(uint16_t)) != 0) {
+                //    std::cout << "STOP HERE " << __LINE__ << std::endl;;
+                //}
                 double desired_ratio = std::pow(lhs_impl.translation + lhs_impl.ratio, rhs);
                 if (auto* _impl_unit = new_si_units.try_get_nearest_impl_unit(desired_ratio)) {
                     // found or found nearby
@@ -1682,10 +1807,10 @@ namespace GL{
             }
         };
         friend value operator*(value const& lhs, value const& rhs) {
-            return value(compound_units< true >(lhs.load(), rhs.load()));
+            return value(compound_units< true >(lhs.packed, rhs.packed));
         };
         friend value operator/(value const& lhs, value const& rhs) {
-            return value(compound_units< false >(lhs.load(), rhs.load()));
+            return value(compound_units< false >(lhs.packed, rhs.packed));
         };
         value& operator*=(value const& RHS) {
             auto rhs = RHS.load();
@@ -2786,12 +2911,8 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
     template <typename LHS, typename RHS, bool multiplication> 
     static __forceinline constexpr value::package value::compound_units_partial_constexpr(value::package lhs, value::package rhs) {
         if constexpr (is_scalar_constexpr<RHS>()) {
-            if constexpr (multiplication) {
-                return value::package(value::package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val * rhs.m_bits2.val });
-            }
-            else {
-                return value::package(value::package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val / rhs.m_bits2.val });
-            }
+            if constexpr (multiplication) return value::package(value::package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val * rhs.m_bits2.val });            
+            else return value::package(value::package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val / rhs.m_bits2.val });            
         }
         else {
             using rhs_cat = typename RHS::_category;
@@ -2841,28 +2962,112 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
                         if constexpr (GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_ratio == 1.0) {
                             if constexpr (LHS::conversion_ratio == 1.0) {
                                 if constexpr (RHS::conversion_ratio == 1.0) 
-                                    return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val))) * ((static_cast<double>(rhs.m_bits2.val)))))) });                            
+                                    return value::package(value::package::bitset2{ 
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, 
+                                        lhs.m_bits2.val * rhs.m_bits2.val 
+                                    });
+                                else if constexpr ((RHS::conversion_ratio > 1e15) || (RHS::conversion_ratio < 1e-15))
+                                    return value::package(value::package::bitset2{
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        static_cast<float>(static_cast<double>(lhs.m_bits2.val) * static_cast<double>(rhs.m_bits2.val) * RHS::conversion_ratio)
+                                    });
                                 else 
-                                    return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val))) * ((static_cast<double>(rhs.m_bits2.val)) * RHS::conversion_ratio)))) });                            
+                                    return value::package(value::package::bitset2{ 
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, 
+                                        lhs.m_bits2.val * rhs.m_bits2.val * (float)RHS::conversion_ratio
+                                    });
                             }
                             else if constexpr (RHS::conversion_ratio == 1.0) 
-                                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val)) * LHS::conversion_ratio) * ((static_cast<double>(rhs.m_bits2.val)))))) });                        
-                            else 
-                                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val)) * LHS::conversion_ratio) * ((static_cast<double>(rhs.m_bits2.val)) * RHS::conversion_ratio)))) });                        
+                                return value::package(value::package::bitset2{ 
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, 
+                                    static_cast<float>(static_cast<double>(lhs.m_bits2.val) * LHS::conversion_ratio * static_cast<double>(rhs.m_bits2.val)) 
+                                });                        
+                            else {
+                                constexpr double premult = LHS::conversion_ratio * RHS::conversion_ratio;
+                                if constexpr (premult == 1.0) 
+                                    return value::package(value::package::bitset2{
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        lhs.m_bits2.val * rhs.m_bits2.val
+                                    });  
+                                else if constexpr ((premult > 1e15) || (premult < 1e-15))
+                                    return value::package(value::package::bitset2{
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        static_cast<float>(static_cast<double>(lhs.m_bits2.val) * static_cast<double>(rhs.m_bits2.val) * premult)
+                                    });
+                                else 
+                                    return value::package(value::package::bitset2{
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        lhs.m_bits2.val * rhs.m_bits2.val * (float)premult
+                                    });                                
+                            }
                         }
                         else if constexpr (LHS::conversion_ratio == 1.0) {
                             if constexpr (RHS::conversion_ratio == 1.0) 
-                                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val))) * ((static_cast<double>(rhs.m_bits2.val)))) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)) });
-                            else 
-                                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val))) * ((static_cast<double>(rhs.m_bits2.val)) * RHS::conversion_ratio)) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)) });
+                                return value::package(value::package::bitset2{ 
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, 
+                                    static_cast<float>(static_cast<double>(lhs.m_bits2.val) * static_cast<double>(rhs.m_bits2.val) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio) 
+                                });
+                            else {
+                                constexpr double premult = RHS::conversion_ratio * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio;
+                                if constexpr (premult == 1.0) 
+                                    return value::package(value::package::bitset2{
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        lhs.m_bits2.val * rhs.m_bits2.val
+                                    });   
+                                else if constexpr ((premult > 1e15) || (premult < 1e-15))
+                                    return value::package(value::package::bitset2{
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        static_cast<float>(static_cast<double>(lhs.m_bits2.val) * static_cast<double>(rhs.m_bits2.val) * premult)
+                                    }); 
+                                else 
+                                    return value::package(value::package::bitset2{
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        lhs.m_bits2.val * rhs.m_bits2.val * (float)premult
+                                    });                                
+                            }
                         }
-                        else if constexpr (RHS::conversion_ratio == 1.0) 
-                            return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val)) * LHS::conversion_ratio) * ((static_cast<double>(rhs.m_bits2.val)))) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)) });
-                        else 
-                            return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val)) * LHS::conversion_ratio) * ((static_cast<double>(rhs.m_bits2.val)) * RHS::conversion_ratio)) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)) });
+                        else if constexpr (RHS::conversion_ratio == 1.0) {
+                            constexpr double premult = LHS::conversion_ratio * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio;
+                            if constexpr (premult == 1.0) 
+                                return value::package(value::package::bitset2{
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                    lhs.m_bits2.val * rhs.m_bits2.val
+                                });                            
+                            else if constexpr ((premult > 1e15) || (premult < 1e-15))
+                                return value::package(value::package::bitset2{
+                                     GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                     static_cast<float>(static_cast<double>(lhs.m_bits2.val) * static_cast<double>(rhs.m_bits2.val) * premult)
+                                });
+                            else
+                               return value::package(value::package::bitset2{
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                    lhs.m_bits2.val * rhs.m_bits2.val * (float)premult
+                                });                            
+                        }
+                        else {
+                            constexpr double premult = LHS::conversion_ratio * RHS::conversion_ratio * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio;
+                            if constexpr (premult == 1.0) 
+                                return value::package(value::package::bitset2{
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                    lhs.m_bits2.val * rhs.m_bits2.val
+                                });                            
+                            else if constexpr ((premult > 1e15) || (premult < 1e-15))
+                                return value::package(value::package::bitset2{
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                    static_cast<float>(static_cast<double>(lhs.m_bits2.val) * static_cast<double>(rhs.m_bits2.val) * premult)
+                                });       
+                            else 
+                                return value::package(value::package::bitset2{
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                    lhs.m_bits2.val * rhs.m_bits2.val * (float)premult
+                                });     
+                        }
                     }
                     else 
-                        return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val) + LHS::conversion_translation) * LHS::conversion_ratio) * ((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio)) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio) - GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_translation) });
+                        return value::package(value::package::bitset2{ 
+                            GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, 
+                            static_cast<float>(((((static_cast<double>(lhs.m_bits2.val) + LHS::conversion_translation) * LHS::conversion_ratio) * ((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio)) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio) - GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_translation) 
+                        });                    
                 }
             }
             else {
@@ -2909,28 +3114,63 @@ DerivedUnitList; // this loops through the definitions for DerivedUnitTypeWithMe
                         if constexpr (GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_ratio == 1.0) {
                             if constexpr (LHS::conversion_ratio == 1.0) {
                                 if constexpr (RHS::conversion_ratio == 1.0)
-                                    return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val))) / ((static_cast<double>(rhs.m_bits2.val)))))) });
+                                    return value::package(value::package::bitset2{ 
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        lhs.m_bits2.val / rhs.m_bits2.val
+                                    });
                                 else
-                                    return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val))) / ((static_cast<double>(rhs.m_bits2.val)) * RHS::conversion_ratio)))) });
+                                    return value::package(value::package::bitset2{ 
+                                        GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                        static_cast<float>(static_cast<double>(lhs.m_bits2.val) / (static_cast<double>(rhs.m_bits2.val) * RHS::conversion_ratio))
+                                    });
                             }
                             else if constexpr (RHS::conversion_ratio == 1.0)
-                                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val)) * LHS::conversion_ratio) / ((static_cast<double>(rhs.m_bits2.val)))))) });
-                            else
-                                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val)) * LHS::conversion_ratio) / ((static_cast<double>(rhs.m_bits2.val)) * RHS::conversion_ratio)))) });
+                                return value::package(value::package::bitset2{ 
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, 
+                                    static_cast<float>(static_cast<double>(lhs.m_bits2.val) * LHS::conversion_ratio / static_cast<double>(rhs.m_bits2.val)) 
+                                });
+                            else {
+                                constexpr double premult = LHS::conversion_ratio * RHS::inverted_conversion_ratio;
+                                return value::package(value::package::bitset2{ 
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                    static_cast<float>(static_cast<double>(lhs.m_bits2.val) * premult / static_cast<double>(rhs.m_bits2.val))
+                                });
+                            }
                         }
                         else if constexpr (LHS::conversion_ratio == 1.0) {
                             if constexpr (RHS::conversion_ratio == 1.0)
-                                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val))) / ((static_cast<double>(rhs.m_bits2.val)))) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)) });
-                            else
-                                return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val))) / ((static_cast<double>(rhs.m_bits2.val)) * RHS::conversion_ratio)) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)) });
+                                return value::package(value::package::bitset2{ 
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                    static_cast<float>(static_cast<double>(lhs.m_bits2.val) / static_cast<double>(rhs.m_bits2.val) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)
+                                });
+                            else {
+                                constexpr double premult = RHS::inverted_conversion_ratio * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio;
+                                return value::package(value::package::bitset2{ 
+                                    GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                    static_cast<float>(static_cast<double>(lhs.m_bits2.val) * premult / static_cast<double>(rhs.m_bits2.val))
+                                });
+                            }
                         }
-                        else if constexpr (RHS::conversion_ratio == 1.0)
-                            return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val)) * LHS::conversion_ratio) / ((static_cast<double>(rhs.m_bits2.val)))) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)) });
-                        else
-                            return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val)) * LHS::conversion_ratio) / ((static_cast<double>(rhs.m_bits2.val)) * RHS::conversion_ratio)) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio)) });
+                        else if constexpr (RHS::conversion_ratio == 1.0){
+                            constexpr double premult = LHS::conversion_ratio * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio;
+                            return value::package(value::package::bitset2{ 
+                                GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                static_cast<float>(static_cast<double>(lhs.m_bits2.val) * premult / static_cast<double>(rhs.m_bits2.val))
+                            });
+                        }
+                        else {
+                            constexpr double premult = LHS::conversion_ratio * RHS::inverted_conversion_ratio * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio;
+                            return value::package(value::package::bitset2{ 
+                                GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                                static_cast<float>(static_cast<double>(lhs.m_bits2.val) * premult / static_cast<double>(rhs.m_bits2.val))
+                            });
+                        }
                     }
                     else
-                        return value::package(value::package::bitset2{ GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash, static_cast<float>(((((static_cast<double>(lhs.m_bits2.val) + LHS::conversion_translation) * LHS::conversion_ratio) / ((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio)) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio) - GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_translation) });
+                        return value::package(value::package::bitset2{ 
+                            GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::unit_hash,
+                            static_cast<float>(((((static_cast<double>(lhs.m_bits2.val) + LHS::conversion_translation) * LHS::conversion_ratio) / ((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio)) * GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::inverted_conversion_ratio) - GL::PredictType_CompoundUnit_t<LHS, RHS, multiplication>::conversion_translation)
+                        });
                 }
             }
         }

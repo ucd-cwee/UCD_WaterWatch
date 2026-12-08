@@ -413,6 +413,20 @@ constexpr auto fluid_velocity(GL::meter y) {
 };
 static constexpr auto fluid_velocity_h = fluid_velocity(fluid_channel_height / 2_n);
 
+static constexpr GL::head 
+     pitot_pressure = 14_psi;
+static constexpr GL::head
+     static_pressure = 60_psi;
+static constexpr GL::head
+     residual_pressure = 54_psi;
+static constexpr GL::gallon_per_minute 
+     fire_flow_rating = GL::gallon_per_minute((float)(29.83_n * 0.95_n * GL::inch(2.5_in).constexpr_pow(2_exp) * GL::pounds_per_square_inch(pitot_pressure).constexpr_pow(0.5_exp))) * GL::pounds_per_square_inch(static_pressure - 20_psi).constexpr_pow(0.54_exp) / GL::pounds_per_square_inch(static_pressure - residual_pressure).constexpr_pow(0.54_exp);
+static constexpr GL::gallon_per_minute
+     fire_flow_rating_2 = [](GL::head PitotPressure, GL::head StaticPressure, GL::head ResidualPressure) constexpr -> GL::gallon_per_minute {
+          return GL::gallon_per_minute((float)(29.83_n * 0.95_n * GL::inch(2.5_in).constexpr_pow(2_exp) * GL::pounds_per_square_inch(PitotPressure).constexpr_pow(0.5_exp))) * GL::pounds_per_square_inch(StaticPressure - 20_psi).constexpr_pow(0.54_exp) / GL::pounds_per_square_inch(StaticPressure - ResidualPressure).constexpr_pow(0.54_exp);
+     }(pitot_pressure, static_pressure, residual_pressure);
+
+
 int main() {
     // pre-warm the thread
     if (1) {
@@ -514,8 +528,6 @@ int main() {
         std::cout << GL::value(GL::foot(10)).pow(3.0_n) << std::endl;
         std::cout << GL::value(GL::foot(10)).pow(3.5_n) << std::endl;
 
-
-
         // 0.234881 / 0.033554 
         if (1){
             auto LHS = GL::any::instance(10_ft);
@@ -523,7 +535,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
                 switch (i % 3) {
                 case 1:   return GL::value(LHS) * RHS;
                 case 2:   return GL::value(LHS) * GL::value(RHS);
@@ -542,7 +554,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
                 switch (i % 3) {
                 case 1:   return GL::inch(LHS) * RHS;
                 case 2:   return GL::inch(LHS) * GL::square_foot(RHS);
@@ -561,7 +573,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 1'000'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
+            job1.then(0, 100'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
                 switch (i % 3) {
                 case 1:   return GL::meter(LHS) * RHS;
                 case 2:   return GL::meter(LHS) * GL::square_meter(RHS);
@@ -580,7 +592,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 1'000'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
+            job1.then(0, 100'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
                 switch (i % 3) {
                 case 1:   return (double)(float(LHS) * RHS);
                 case 2:   return (double)(float(LHS) * float(RHS));
@@ -599,7 +611,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 1'000'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
+            job1.then(0, 100'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
                 return LHS * RHS;
             }, LHS, RHS).and_then(job1, [](GL::cubic_meter const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());
@@ -614,7 +626,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 1'000'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
+            job1.then(0, 100'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
                 return LHS * RHS;
             }, LHS, RHS).and_then(job1, [](double const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());
