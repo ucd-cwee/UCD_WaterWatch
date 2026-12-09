@@ -1,13 +1,12 @@
 #pragma once
-
-#define DECL_UNIT_LITERALS
-#include "Strings.h"
-#include "types.h"
-// #include <concurrent_unordered_map.h>
 #include <array>
 #include <limits>
 #include <sstream>
+#include "Strings.h"
+#include "types.h"
 #include "atomic_tree.h"
+
+#define DECL_UNIT_LITERALS
 
 namespace GL {
     template <typename Key, typename Value, int max_length>
@@ -503,7 +502,7 @@ namespace GL {
                             state = State::ExponentSign;
                         }
                         else if (c >= '0' && c <= '9') {
-                            integer_part = integer_part * 10.0 + (c - '0');
+                            integer_part = integer_part * 10.0 + (static_cast<double>(c) - static_cast<double>('0'));
                         }
                     }
                     else if (state == State::Fraction) {
@@ -512,7 +511,7 @@ namespace GL {
                         }
                         else if (c >= '0' && c <= '9') {
                             divisor *= 10.0;
-                            fraction_part += (c - '0') / divisor;
+                            fraction_part += (static_cast<double>(c) - static_cast<double>('0')) / divisor;
                         }
                     }
                     else if (state == State::ExponentSign) {
@@ -557,8 +556,6 @@ namespace GL{
 #ifdef DECL_UNIT_LITERALS 
     class radian;
     class scalar;
-    
-
 #endif
     static constexpr uint64_t double_to_bits_cxx17(double value) {
         if (value != value) {
@@ -701,11 +698,13 @@ namespace GL{
             double
                 ratio{ 1 }; // si unit ratio. 1 == si unit. negative or 0 is impossible. 
             double
+                inv_ratio{ 1 }; // si unit ratio. 1 == si unit. negative or 0 is impossible. 
+            double
                 translation{ 0 }; // added BEFORE ratio
             uint16_t
                 hash{ std::numeric_limits< uint16_t>::max() };
             package
-                default_bits{ package::bitset2{ 0, 0.0f } };
+                default_bits{ package::bitset2{ 0ul, 0.0f } };
         };
         // does not use the 'ratio' values yet. 
         class si_unit {
@@ -816,6 +815,7 @@ namespace GL{
                     //}
                     if (GL::interlocked::compare_exchange(out.hash, std::numeric_limits< uint16_t>::max(), impl_hash)) {
                         out.ratio = ratio;
+                        out.inv_ratio = 1.0 / ratio;
                         out.translation = translation;
                         out.name = name;
                         out.abbreviation = abbreviation;
@@ -1017,7 +1017,24 @@ namespace GL{
                 return package(from);
             }
             else if constexpr (same_si_units_constexpr<From, To>()) {      
-                return package(package::bitset2{ To::unit_hash, static_cast<float>((((static_cast<double>(from.m_bits2.val) + From::conversion_translation) * From::conversion_ratio) * To::inverted_conversion_ratio) - To::conversion_translation) });
+                constexpr auto premult = From::conversion_ratio * To::inverted_conversion_ratio;
+                constexpr auto premad = (From::conversion_translation * premult) - To::conversion_translation;
+                if constexpr (premad == 0) {
+                    if constexpr (premult == 1) {
+                        return package(package::bitset2{ To::unit_hash, from.m_bits2.val });
+                    }
+                    else {
+                        return package(package::bitset2{ To::unit_hash, static_cast<float>(static_cast<double>((from.m_bits2.val) * premult)) });
+                    }
+                }
+                else {
+                    if constexpr (premult == 1) {
+                        return package(package::bitset2{ To::unit_hash, static_cast<float>(static_cast<double>(from.m_bits2.val) + premad) });
+                    }
+                    else {
+                        return package(package::bitset2{ To::unit_hash, static_cast<float>(static_cast<double>((from.m_bits2.val) * premult) + premad) });
+                    }
+                }                
             }
             else {
                 static_assert(false, "Normal arithmetic failed due to incompatible non-scalar value");
@@ -1042,7 +1059,7 @@ namespace GL{
             else if (from.m_bits.si_unit == to.m_bits.si_unit) {
                 auto& from_impl = impl(from);
                 auto& to_impl = impl(to);
-                from.m_bits.val = static_cast<float>((((static_cast<double>(from.m_bits.val) + from_impl.translation) * from_impl.ratio) / to_impl.ratio) - to_impl.translation);
+                from.m_bits.val = static_cast<float>((((static_cast<double>(from.m_bits.val) + from_impl.translation) * from_impl.ratio) * to_impl.inv_ratio) - to_impl.translation);
                 from.m_bits.impl_unit = to.m_bits.impl_unit;
             }
             else {
@@ -1165,7 +1182,7 @@ namespace GL{
                 else if (Old.m_bits.si_unit == RHS.m_bits.si_unit) {
                     auto& rhs_impl = impl(RHS);
                     auto& lhs_impl = impl(Old);
-                    toDo(Old.m_bits.val, static_cast<float>((((static_cast<double>(RHS.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) / lhs_impl.ratio ) - lhs_impl.translation));
+                    toDo(Old.m_bits.val, static_cast<float>((((static_cast<double>(RHS.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) * lhs_impl.inv_ratio ) - lhs_impl.translation));
                 }
                 else if (RHS.m_bits.si_unit == 0) {
                     toDo(Old.m_bits.val, RHS.m_bits.val);
@@ -1189,7 +1206,7 @@ namespace GL{
             else if (LHS.m_bits.si_unit == RHS.m_bits.si_unit) {
                 auto& rhs_impl = impl(RHS);
                 auto& lhs_impl = impl(LHS);
-                toDo(LHS.m_bits.val, static_cast<float>((((static_cast<double>(RHS.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) / lhs_impl.ratio) - lhs_impl.translation));
+                toDo(LHS.m_bits.val, static_cast<float>((((static_cast<double>(RHS.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) * lhs_impl.inv_ratio) - lhs_impl.translation));
             }
             else if (RHS.m_bits.si_unit == 0) {
                 toDo(LHS.m_bits.val, RHS.m_bits.val);
@@ -1220,16 +1237,57 @@ namespace GL{
                 }
                 else if constexpr (same_si_units_constexpr<LHS, RHS>()) {
                     if constexpr (addition) {
-                        if constexpr (RHS::conversion_translation == 0 && LHS::conversion_translation == 0) 
-                            return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + static_cast<float>(((static_cast<double>(rhs.m_bits2.val) * RHS::conversion_ratio) * LHS::inverted_conversion_ratio)) });
-                        else 
-                            return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + static_cast<float>((((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio) * LHS::inverted_conversion_ratio) - LHS::conversion_translation) });
+                        if constexpr (RHS::conversion_translation == 0 && LHS::conversion_translation == 0) {
+                            constexpr auto premult = RHS::conversion_ratio * LHS::inverted_conversion_ratio;
+                            if constexpr (premult == 1)
+                                return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + rhs.m_bits2.val });
+                            else 
+                                return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + static_cast<float>(static_cast<double>(rhs.m_bits2.val) * premult) });
+                        }
+                        else {
+                            constexpr auto premult = RHS::conversion_ratio * LHS::inverted_conversion_ratio;
+                            constexpr auto premad = RHS::conversion_translation * premult - LHS::conversion_translation;
+                            if constexpr (premad == 0) {
+                                if constexpr (premult == 1) 
+                                    return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + rhs.m_bits2.val });
+                                else 
+                                    return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + static_cast<float>(static_cast<double>(rhs.m_bits2.val) * premult) });
+                            }
+                            else {
+                                if constexpr (premult == 1) 
+                                    return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + static_cast<float>(static_cast<double>(rhs.m_bits2.val) + premad) });
+                                else 
+                                    return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val + static_cast<float>((static_cast<double>(rhs.m_bits2.val) * premult) + premad) });
+                            }                            
+                        }
                     }
-                    else
-                        if constexpr (RHS::conversion_translation == 0 && LHS::conversion_translation == 0)
-                            return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - static_cast<float>(((static_cast<double>(rhs.m_bits2.val) * RHS::conversion_ratio) * LHS::inverted_conversion_ratio)) });
-                        else 
-                            return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - static_cast<float>((((static_cast<double>(rhs.m_bits2.val) + RHS::conversion_translation) * RHS::conversion_ratio) * LHS::inverted_conversion_ratio) - LHS::conversion_translation) });
+                    else {
+                        if constexpr (RHS::conversion_translation == 0 && LHS::conversion_translation == 0) {
+                            constexpr auto premult = RHS::conversion_ratio * LHS::inverted_conversion_ratio;
+                            if constexpr (premult == 1) {
+                                return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - rhs.m_bits2.val });
+                            }
+                            else {
+                                return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - static_cast<float>(static_cast<double>(rhs.m_bits2.val) * premult) });
+                            }
+                        }
+                        else {
+                            constexpr auto premult = RHS::conversion_ratio * LHS::inverted_conversion_ratio;
+                            constexpr auto premad = RHS::conversion_translation * premult - LHS::conversion_translation;
+                            if constexpr (premad == 0) {
+                                if constexpr (premult == 1)
+                                    return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - rhs.m_bits2.val });
+                                else
+                                    return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - static_cast<float>(static_cast<double>(rhs.m_bits2.val) * premult) });
+                            }
+                            else {
+                                if constexpr (premult == 1)
+                                    return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - static_cast<float>(static_cast<double>(rhs.m_bits2.val) + premad) });
+                                else
+                                    return package(package::bitset2{ lhs.m_bits2.unit_hash, lhs.m_bits2.val - static_cast<float>((static_cast<double>(rhs.m_bits2.val) * premult) + premad) });
+                            }
+                        }
+                    }
                 }
                 else if constexpr (is_scalar_constexpr<RHS>()) {
                     if constexpr (addition)
@@ -1263,8 +1321,11 @@ namespace GL{
                 si_unit* si_unit;
                 double desired_ratio;
                 double if_fail_search_ratio;
-                __forceinline bool operator==(impl_search_cache_wrap const& rhs) const {
-                    return (si_unit == rhs.si_unit) && (desired_ratio == rhs.desired_ratio) && (if_fail_search_ratio == rhs.if_fail_search_ratio);
+                __forceinline bool operator==(impl_search_cache_wrap const& rhs) const noexcept {
+                    return (si_unit == rhs.si_unit) &
+                        (desired_ratio == rhs.desired_ratio) &
+                        (if_fail_search_ratio == rhs.if_fail_search_ratio);
+                    // return std::memcmp(this, &rhs, sizeof(*this)) == 0;
                 };
             };
             static thread_local fixed_map< impl_search_cache_wrap, impl_unit*, 8> impl_search_cache(+[](impl_search_cache_wrap const& hash) __declspec(noinline) -> impl_unit* {
@@ -1292,7 +1353,7 @@ namespace GL{
             struct new_si_wrap {
                 uint16_t lhs_unit_hash;
                 uint16_t rhs_unit_hash;
-                __forceinline bool operator==(new_si_wrap const& rhs) const {
+                __forceinline bool operator==(new_si_wrap const& rhs) const noexcept {
                     return (lhs_unit_hash == rhs.lhs_unit_hash) && (rhs_unit_hash == rhs.rhs_unit_hash);
                 };
             };
@@ -1321,7 +1382,7 @@ namespace GL{
                     return package{ package::bitset{ 
                         new_si_units.hash,
                         _impl_unit->hash, 
-                        static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) * ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio)) / _impl_unit->ratio) - _impl_unit->translation) 
+                        static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) * ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio)) * _impl_unit->inv_ratio) - _impl_unit->translation) 
                     } };
                 }
                 else {
@@ -1336,7 +1397,7 @@ namespace GL{
                     return package{ package::bitset{ 
                         new_si_units.hash,
                         new_impl_unit.hash,
-                        static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation)* lhs_impl.ratio) * ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation)* rhs_impl.ratio)) / new_impl_unit.ratio) - new_impl_unit.translation)
+                        static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation)* lhs_impl.ratio) * ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation)* rhs_impl.ratio)) * new_impl_unit.inv_ratio) - new_impl_unit.translation)
                     } };
                 }
             }
@@ -1364,7 +1425,7 @@ namespace GL{
                     return package{ package::bitset{
                         new_si_units.hash,
                         _impl_unit->hash,
-                        static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) / ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio)) / _impl_unit->ratio) - _impl_unit->translation)
+                        static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio) / ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio)) * _impl_unit->inv_ratio) - _impl_unit->translation)
                     } };
                 }
                 else {
@@ -1379,15 +1440,13 @@ namespace GL{
                     return package{ package::bitset{ 
                         new_si_units.hash,
                         new_impl_unit.hash,
-                        static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation)* lhs_impl.ratio) / ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation)* rhs_impl.ratio)) / new_impl_unit.ratio) - new_impl_unit.translation)
+                        static_cast<float>(((((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation)* lhs_impl.ratio) / ((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation)* rhs_impl.ratio)) * new_impl_unit.inv_ratio) - new_impl_unit.translation)
                     } };
                 }
             }
         };
         static package multiply_units(package lhs, double rhs) {
-            if (rhs == 1.0) {
-                return lhs;
-            }
+            if (rhs == 1.0) return lhs;            
             else {
                 bool lhs_is_scalar = is_scalar(lhs);
                 // early-exit if the LHS is a scalar
@@ -1416,7 +1475,7 @@ namespace GL{
                     return package{ package::bitset{
                         new_si_units.hash,
                         _impl_unit->hash,
-                        static_cast<float>((std::pow((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio, rhs) / _impl_unit->ratio) - _impl_unit->translation)
+                        static_cast<float>((std::pow((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio, rhs) * _impl_unit->inv_ratio) - _impl_unit->translation)
                     } };
                 }
                 else {
@@ -1429,7 +1488,7 @@ namespace GL{
                     return package{ package::bitset{
                         new_si_units.hash,
                         new_impl_unit.hash,
-                        static_cast<float>((std::pow((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio, rhs) / new_impl_unit.ratio) - new_impl_unit.translation)
+                        static_cast<float>((std::pow((static_cast<double>(lhs.m_bits.val) + lhs_impl.translation) * lhs_impl.ratio, rhs) * new_impl_unit.inv_ratio) - new_impl_unit.translation)
                     } };
                 }
             }
@@ -1509,7 +1568,7 @@ namespace GL{
                     else if (same_si_units(lhs, rhs)) {
                         auto& rhs_impl = impl(rhs);
                         auto& lhs_impl = impl(lhs);
-                        lhs.m_bits.val = static_cast<float>((((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) / lhs_impl.ratio) - lhs_impl.translation);
+                        lhs.m_bits.val = static_cast<float>((((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) * lhs_impl.inv_ratio) - lhs_impl.translation);
                         return lhs;
                     }
                     else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
@@ -1597,7 +1656,7 @@ namespace GL{
                 else if (same_si_units(lhs, rhs)) {
                     auto& rhs_impl = impl(rhs);
                     auto& lhs_impl = impl(lhs);
-                    lhs.m_bits.val = static_cast<float>((((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) / lhs_impl.ratio) - lhs_impl.translation);
+                    lhs.m_bits.val = static_cast<float>((((static_cast<double>(rhs.m_bits.val) + rhs_impl.translation) * rhs_impl.ratio) * lhs_impl.inv_ratio) - lhs_impl.translation);
                 }
                 else { // incoming unit AND this unit are different non-scalars of different categories. No exchange is reasonable. 
                     auto& A1 = abbreviation(lhs);

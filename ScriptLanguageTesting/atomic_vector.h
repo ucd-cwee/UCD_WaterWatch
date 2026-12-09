@@ -10,8 +10,6 @@
 
 // Atomic Vector
 namespace GL {
-    // typedef void* PVOID;
-
     // equivalent to concurrency::concurrent_vector. Equal performance or slightly faster (~15%) for small number of items, and slightly worse (~20%) performance for many items.
     // buckets increase the number of allocations by *2 each time. Maximum number of buckets must be known at compile-time. 
     // Therefore, there is a maximum size this vector may have. Note that increasing the maximum number of buckets 

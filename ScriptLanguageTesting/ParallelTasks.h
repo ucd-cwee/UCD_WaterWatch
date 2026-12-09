@@ -6,7 +6,7 @@ namespace GL {
 		namespace id {
 			struct TaskBase {
 				impl::dispatch_context
-					_ctx; // waitable context for the job
+					_ctx{}; // waitable context for the job
 				GL::any
 					_result;
 				void*
@@ -14,18 +14,18 @@ namespace GL {
 				std::array<GL::any, 16>
 					_arguments;
 				size_t
-					_count;
+					_count{ 0 };
 				size_t
-					_offset;
+					_offset{ 0 };
 				std::vector<unsigned long>
 					_parent_uuid;
 				bool
-					_job_completed;
+					_job_completed{ false };
 				GL::atomic_uint_stack
 					_children;
-				void(*_deferred_dispatch)(unsigned int, TaskBase&);
+				void(*_deferred_dispatch)(unsigned int, TaskBase&) { nullptr };
 				unsigned int
-					_parent_count;
+					_parent_count{ 0 };
 			};
 			static constexpr unsigned long
 				TEMPORARY = 0x1000'0000;

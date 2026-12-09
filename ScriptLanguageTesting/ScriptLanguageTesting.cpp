@@ -90,12 +90,12 @@ namespace GL {
                 }
 
                 auto out = std::vector{
-                    GL::millisecond(GL::nanosecond((float)min)).to_string(),
-                    GL::millisecond(GL::nanosecond((float)fst)).to_string(),
-                    GL::millisecond(GL::nanosecond((float)mid)).to_string(),
-                    GL::millisecond(GL::nanosecond((float)trd)).to_string(),
-                    GL::millisecond(GL::nanosecond((float)max)).to_string(),
-                    GL::millisecond(GL::nanosecond((float)end - start)).to_string()
+                    GL::millisecond(GL::nanosecond(static_cast<long double>(min))).to_string(),
+                    GL::millisecond(GL::nanosecond(static_cast<long double>(fst))).to_string(),
+                    GL::millisecond(GL::nanosecond(static_cast<long double>(mid))).to_string(),
+                    GL::millisecond(GL::nanosecond(static_cast<long double>(trd))).to_string(),
+                    GL::millisecond(GL::nanosecond(static_cast<long double>(max))).to_string(),
+                    GL::millisecond(GL::nanosecond(static_cast<long double>(end - start))).to_string()
                 };
                 if (name.length() > 0) {
                     std::cout << GL::printf("%.*s: [ Min: %.*s, 25%: %.*s, 50%: %.*s, 75%: %.*s, Max: %.*s ] Over %.*s\n",
@@ -528,14 +528,14 @@ int main() {
         std::cout << GL::value(GL::foot(10)).pow(3.0_n) << std::endl;
         std::cout << GL::value(GL::foot(10)).pow(3.5_n) << std::endl;
 
-        // 0.234881 / 0.033554 
+        // 0.174483 / 0.033554 
         if (1){
             auto LHS = GL::any::instance(10_ft);
             auto RHS = GL::any::instance(20_ac);        
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            job1.then(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
                 switch (i % 3) {
                 case 1:   return GL::value(LHS) * RHS;
                 case 2:   return GL::value(LHS) * GL::value(RHS);
@@ -547,14 +547,14 @@ int main() {
                 if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
             }).wait();
         }
-        // 0.167772 / 0.033554
+        // 0.107374 / 0.033554
         if (1){
             auto LHS = GL::any::instance(10_ft);
             auto RHS = GL::any::instance(20_ac);        
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
+            job1.then(0, 1'000'000'000, [](size_t i, GL::foot const& LHS, GL::acre const& RHS) -> GL::acre_foot {
                 switch (i % 3) {
                 case 1:   return GL::inch(LHS) * RHS;
                 case 2:   return GL::inch(LHS) * GL::square_foot(RHS);
@@ -566,14 +566,14 @@ int main() {
                 if (result != 200_ac_ft) std::cout << "MATH AINT MATHIN #2\n";
             }).wait();
         }
-        // 0.067109 / 0.033554
+        // 0.053687 / 0.033554
         if (1){
             auto LHS = GL::any::instance(10_m);
             auto RHS = GL::any::instance(20_sq_m);        
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
+            job1.then(0, 1'000'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
                 switch (i % 3) {
                 case 1:   return GL::meter(LHS) * RHS;
                 case 2:   return GL::meter(LHS) * GL::square_meter(RHS);
@@ -592,10 +592,10 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
+            job1.then(0, 1'000'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
                 switch (i % 3) {
                 case 1:   return (double)(float(LHS) * RHS);
-                case 2:   return (double)(float(LHS) * float(RHS));
+                case 2:   return (double)(LHS * RHS);
                 default:  return LHS * RHS;
                 }
             }, LHS, RHS).and_then(job1, [](double const& result, GL::nanosecond const& t0) {
@@ -604,14 +604,14 @@ int main() {
                 if (result != 200.0) std::cout << "MATH AINT MATHIN #4\n";
             }).wait();
         }        
-        // 0.067109 / 0.033554
+        // 0.046976 / 0.033554
         if (1){
             auto LHS = GL::any::instance(10_m);
             auto RHS = GL::any::instance(20_sq_m);        
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
+            job1.then(0, 1'000'000'000, [](size_t i, GL::meter const& LHS, GL::square_meter const& RHS) -> GL::cubic_meter {
                 return LHS * RHS;
             }, LHS, RHS).and_then(job1, [](GL::cubic_meter const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());
@@ -626,7 +626,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 100'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
+            job1.then(0, 1'000'000'000, [](size_t i, double const& LHS, double const& RHS) -> double {
                 return LHS * RHS;
             }, LHS, RHS).and_then(job1, [](double const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());

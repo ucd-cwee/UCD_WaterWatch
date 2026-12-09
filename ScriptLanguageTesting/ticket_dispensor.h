@@ -1,12 +1,10 @@
-#pragma region "Includes"
 #pragma once
+#include <deque>
+#include <mutex>
 #include "aba_problem.h"
 #include "atomic_vector.h"
 #include "thread_object.h"
 #include "atomic_uint_stack.h"
-#include <deque>
-#include <mutex>
-#pragma endregion
 
 // Good Language namespace
 namespace GL {

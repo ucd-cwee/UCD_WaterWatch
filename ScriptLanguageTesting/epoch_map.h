@@ -14,7 +14,7 @@ namespace GL {
         using lock_type = GL::fast_shared_mutex; // std::shared_mutex; // fast_shared_mutex; //  
         class epoch_btreeNode {
         public:
-            epoch_btreeNode() = default;
+            epoch_btreeNode() : ptr{ nullptr }, data{}, parent{ nullptr }, father{ nullptr }, key{}, numChildren{ 0 }, parent_index{ 0 } {}
             epoch_btreeNode(epoch_btreeNode const&) = delete;
             epoch_btreeNode(epoch_btreeNode&&) = delete;
             epoch_btreeNode& operator=(epoch_btreeNode const&) = delete;

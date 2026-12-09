@@ -593,7 +593,7 @@ namespace GL {
                         }
                         ch[i] = nullptr;
                         --numChildren;
-                        if (numChildren > 0) this->key = ch[numChildren - 1]->key;
+                        if (numChildren > 0) this->key = ch[i-1]->key;
     #else
                         std::memmove(&ch[i], &ch[i + 1], sizeof(binary_search_b_treeNode*) * ((numChildren - i) - 1));
                         if (numChildren > 1) this->key = ch[numChildren - 2]->key;
@@ -1634,7 +1634,7 @@ namespace GL {
                 return (dynamic_block*)(((::byte*)ptr) - (int)sizeof(dynamic_block));
             };
 
-            generalized_allocator() {};
+            generalized_allocator() : freeTree(), allocated_blocks(), initialized_blocks(), allocMemory{ nullptr }, freeMemory{ nullptr } {};
             generalized_allocator(generalized_allocator const&) = delete;
             generalized_allocator(generalized_allocator&&) noexcept = delete;
             generalized_allocator& operator=(generalized_allocator const&) = delete;

@@ -1,27 +1,23 @@
-#pragma region "Includes"
 #pragma once
 #include <iostream>
 #include <string>
 #include <string_view>
-#include <regex>
 #include <list>
 #include <thread>
 #include <execution>
+#include <functional>
+#include <tuple>
+#include <concurrent_vector.h>
 #include "util.h"
 #include "thread_object.h"
 #include "atomic_shared_ptr.h"
 #include "atomic_queue.h"
 #include "types.h"
-#include <functional>
-#include <tuple>
 #include "ticket_dispensor.h"
 #include "atomic_vector.h"
-#include <concurrent_vector.h>
-#pragma endregion
 
 // Good Language namespace
 namespace GL {
-
 	namespace parallel {
 		namespace impl {
 			// each dispatch call will be "observed" by this context wrapper.
@@ -557,7 +553,6 @@ namespace GL {
 			template<typename F, typename Parent> class jobs;
 		}
 	};
-
 	namespace parallel {
 		namespace single_threaded {
 			class job_base {

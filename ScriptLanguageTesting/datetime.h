@@ -1,5 +1,4 @@
 #pragma once
-
 #include "units.h"
 #include "atomic_numbers.h"
 

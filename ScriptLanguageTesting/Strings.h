@@ -165,7 +165,7 @@ namespace GL {
                     ++p;
                 }
                 while (*p >= '0' && *p <= '9') {
-                    r = (r * 10.0) + (double)(int)(*p - '0');
+                    r = (r * 10.0) + (static_cast<double>(*p) - static_cast<double>('0'));
                     ++p;
                 }
                 if (*p == '.') {
@@ -173,7 +173,7 @@ namespace GL {
                     int n = 0;
                     ++p;
                     while (*p >= '0' && *p <= '9') {
-                        f = (f * 10.0) + (double)(int)(*p - '0');
+                        f = (f * 10.0) + (static_cast<double>(*p) - static_cast<double>('0'));
                         ++p;
                         ++n;
                     }

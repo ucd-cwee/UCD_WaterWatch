@@ -1,17 +1,19 @@
 #pragma once
-#include "util.h"
-#include "Parallel.h"
-#include "stopwatch.h"
-
-// FiberPool based on:
-// http://roar11.com/2016/01/a-platform-independent-thread-pool-using-c14/
-
 #include <assert.h>
 #include <stdint.h>
 #include <atomic>
 #include <array>
 #include <thread>
 #include <iostream>
+
+#include "util.h"
+#include "Parallel.h"
+#include "stopwatch.h"
+#include "atomic_allocator.h"
+#include "ticket_dispensor.h"
+#include "atomic_vector.h"
+#include "atomic_stack.h"
+#include "atomic_queue.h"
 
 #ifdef _WIN32
 
@@ -51,17 +53,10 @@
 typedef void* HMODULE;
 #endif // _WIN32
 
-#include "util.h"
-#include "atomic_allocator.h"
-#include "ticket_dispensor.h"
-#include "atomic_vector.h"
-#include "atomic_stack.h"
-#include "atomic_queue.h"
-
 namespace GL {
 	namespace parallel {
 		namespace impl {
-			enum alive_state {
+			enum class alive_state {
 				is_dead = 0,
 				is_booting = 1,
 				is_alive = 2,
@@ -76,10 +71,12 @@ namespace GL {
 				size_t 
 					thread_index;
 				alive_state
-					thread_alive;
+					thread_state;	
 				// Ratio of "work" this CPU core is capable of. E.g. 0.25 would indicate this core is capable of 25% of the workload of this CPU. 
 				// Intended to help identify the primary cores vs. hyperthreaded cores, as their capacity for work is noticibly different. 
-				double relative_speed;
+				double 
+					relative_speed; 
+				
 			};
 
 			template <typename T>
@@ -254,7 +251,7 @@ namespace GL {
 				parallel_queue< thread_task > // locking_queue > atomic_parallel_stack > atomic_parallel_queue > parallel_queue
 					jobQueue{};
 				std::atomic<alive_state> 
-					alive{ is_dead };
+					alive{ alive_state::is_dead };
 				std::condition_variable 
 					wakeCondition{};
 				std::mutex 
@@ -262,30 +259,30 @@ namespace GL {
 				std::vector<thread_wrap> 
 					threads{};
 				double
-					target_cpu_utilization{ 0.8 };
+					target_cpu_utilization{ 0.9 };
 
 				void ShutDown() {
-					if (alive.load() == is_dead) return;
+					if (alive.load() == alive_state::is_dead) return;
 					else {
 						auto prevS = alive_state::is_alive;
-						while (!alive.compare_exchange_strong(prevS, is_debooting)) {}
+						while (!alive.compare_exchange_strong(prevS, alive_state::is_debooting)) {}
 						bool wake_loop = true;
 						std::thread waker([&] {
 							while (wake_loop) wakeCondition.notify_all(); // wakes up sleeping worker threads
 					    });
 						for (auto& thread : threads) {
-							if (thread.thread_alive == alive_state::is_alive) {
+							if (thread.thread_state == alive_state::is_alive) {
 								thread.thread.join();
-								thread.thread_alive = alive_state::is_dead;
+								thread.thread_state = alive_state::is_dead;
 							}
-							while (thread.thread_alive != alive_state::is_dead) {}
+							while (thread.thread_state != alive_state::is_dead) {}
 						}
 						wake_loop = false;
 						waker.join();
 						//consumer_tokens.for_each([](auto* p) { if (p) delete p; });
 						threads.clear();
 
-						alive = is_dead;
+						alive = alive_state::is_dead;
 					}
 				};
 				~InternalState() {
@@ -422,13 +419,17 @@ namespace GL {
 
 					// initialize the thread pool
 					for (size_t threadID = 0; threadID < internal_state.numThreads; ++threadID) {
-						internal_state.threads.emplace_back(thread_wrap{ std::thread{ [threadID, &boot_count] {
+						std::atomic<int> await_local_boot = 0;
+						std::thread& worker = internal_state.threads.emplace_back(thread_wrap{ std::thread{ [threadID, &boot_count, &await_local_boot] {
 							// pre-warm this thread's heap
-							for (int i = 0; i < 100000; i++) delete (new int(5));
+							for (int i = 0; i < 1'000; i++) delete (new int(5));
+
+							while (await_local_boot == 0) {}
+							await_local_boot = 2; // await_local_boot is no longer safe to access after this statement. 
 
 							internal_state.threads[threadID].thread_hash = std::hash<std::thread::id>{}(std::this_thread::get_id());
 							internal_state.threads[threadID].thread_index = GL::util::get_thread_id();
-							internal_state.threads[threadID].thread_alive = alive_state::is_booting;
+							internal_state.threads[threadID].thread_state = alive_state::is_booting;
 
 							auto start_time = GL::util::get_current_epoch();
 							volatile std::atomic<long> count{ 0 };
@@ -442,7 +443,7 @@ namespace GL {
 							}
 
 							--boot_count;
-							internal_state.threads[threadID].thread_alive = alive_state::is_alive;
+							internal_state.threads[threadID].thread_state = alive_state::is_alive;
 
 							while (internal_state.alive == alive_state::is_booting) {} // wait until we stop booting... 
 
@@ -457,7 +458,7 @@ namespace GL {
 							}
 
 							long long previousSuccess = GL::clock::ns();
-							while ((internal_state.alive == alive_state::is_alive) && (internal_state.threads[my_final_index].thread_alive == is_alive)) {
+							while ((internal_state.alive == alive_state::is_alive) && (internal_state.threads[my_final_index].thread_state == alive_state::is_alive)) {
 								work(); // Work until no more jobs are found		
 								if (long long check = GL::clock::ns(); (check - previousSuccess) > 16000) {
 									auto lock{ std::unique_lock(internal_state.wakeMutex) };
@@ -465,8 +466,9 @@ namespace GL {
 									previousSuccess = GL::clock::ns();
 								}
 							}
-						} }, 0, 0, alive_state::is_booting, 0.0 });
-						std::thread& worker = internal_state.threads.back().thread;
+						} }, 0, 0, alive_state::is_booting, 0.0 }).thread;
+						await_local_boot = 1;
+						while (await_local_boot == 1) {}
 
 #ifdef _WIN32
 						// Do Windows-specific thread setup:
@@ -532,10 +534,10 @@ namespace GL {
 						total = 1.0;
 						while ((total > internal_state.target_cpu_utilization) && (internal_state.numThreads > (internal_state.numCores / 2)) && (internal_state.numThreads >= 2)) {
 							total -= internal_state.threads[internal_state.numThreads - 1].relative_speed;
-							internal_state.threads[internal_state.numThreads - 1].thread_alive = alive_state::is_debooting;
+							internal_state.threads[internal_state.numThreads - 1].thread_state = alive_state::is_debooting;
 
 							internal_state.threads[internal_state.numThreads - 1].thread.join(); // perform the join
-							internal_state.threads[internal_state.numThreads - 1].thread_alive = alive_state::is_dead; // declare it dead
+							internal_state.threads[internal_state.numThreads - 1].thread_state = alive_state::is_dead; // declare it dead
 
 							--internal_state.numThreads;
 						}
@@ -796,11 +798,7 @@ namespace GL {
 		namespace single_threaded {
 			namespace impl {
 				struct InternalState {
-					size_t
-						numCores{ 0 };
-					size_t
-						numThreads{ 0 };
-					GL::parallel::impl::parallel_queue< thread_task > 
+					GL::parallel::impl::parallel_queue< thread_task >
 						jobQueue{};
 					std::atomic<GL::parallel::impl::alive_state>
 						alive{ GL::parallel::impl::alive_state::is_dead };
@@ -810,8 +808,6 @@ namespace GL {
 						wakeMutex{};
 					std::vector<GL::parallel::impl::thread_wrap>
 						threads{};
-					double
-						target_cpu_utilization{ 0.8 };
 
 					void ShutDown() {
 						if (alive.load() == GL::parallel::impl::alive_state::is_dead) return;
@@ -823,11 +819,11 @@ namespace GL {
 								while (wake_loop) wakeCondition.notify_all(); // wakes up sleeping worker threads
 								});
 							for (auto& thread : threads) {
-								if (thread.thread_alive == GL::parallel::impl::alive_state::is_alive) {
+								if (thread.thread_state == GL::parallel::impl::alive_state::is_alive) {
 									thread.thread.join();
-									thread.thread_alive = GL::parallel::impl::alive_state::is_dead;
+									thread.thread_state = GL::parallel::impl::alive_state::is_dead;
 								}
-								while (thread.thread_alive != GL::parallel::impl::alive_state::is_dead) {}
+								while (thread.thread_state != GL::parallel::impl::alive_state::is_dead) {}
 							}
 							wake_loop = false;
 							waker.join();
@@ -970,21 +966,22 @@ namespace GL {
 					if (internal_state.alive.load(std::memory_order_relaxed) == GL::parallel::impl::alive_state::is_alive) return;
 					auto prevS = GL::parallel::impl::alive_state::is_dead;
 					if (internal_state.alive.compare_exchange_strong(prevS, GL::parallel::impl::alive_state::is_booting)) {
-						internal_state.numCores = 1; // std::max<long long>(1, util::get_hardware_thread_count());
-						// Calculate the actual number of worker threads we want (-1 main thread):
-						internal_state.numThreads = internal_state.numCores;
-						std::atomic<size_t> boot_count{ internal_state.numThreads };
-						internal_state.threads.reserve(internal_state.numThreads);
+						std::atomic<size_t> boot_count{ 1 };
+						internal_state.threads.reserve(1);
 
 						// initialize the thread pool
-						for (size_t threadID = 0; threadID < internal_state.numThreads; ++threadID) {
-							internal_state.threads.emplace_back(GL::parallel::impl::thread_wrap{ std::thread{ [threadID, &boot_count] {
+						for (size_t threadID = 0; threadID < 1; ++threadID) {
+							std::atomic<int> await_local_boot = 0;
+							std::thread& worker = internal_state.threads.emplace_back(GL::parallel::impl::thread_wrap{ std::thread{ [threadID, &boot_count, &await_local_boot] {
 								// pre-warm this thread's heap
-								for (int i = 0; i < 100000; i++) delete (new int(5));
+								for (int i = 0; i < 1'000; i++) delete (new int(5));
+
+								while (await_local_boot == 0) {}
+								await_local_boot = 2; // await_local_boot is no longer safe to access after this statement. 
 
 								internal_state.threads[threadID].thread_hash = std::hash<std::thread::id>{}(std::this_thread::get_id());
 								internal_state.threads[threadID].thread_index = GL::util::get_thread_id();
-								internal_state.threads[threadID].thread_alive = GL::parallel::impl::alive_state::is_booting;
+								internal_state.threads[threadID].thread_state = GL::parallel::impl::alive_state::is_booting;
 
 								if (1) {
 									thread_task temp; std::memset(&temp, 0, sizeof(thread_task));
@@ -993,13 +990,13 @@ namespace GL {
 								}
 
 								--boot_count;
-								internal_state.threads[threadID].thread_alive = GL::parallel::impl::alive_state::is_alive;
+								internal_state.threads[threadID].thread_state = GL::parallel::impl::alive_state::is_alive;
 
 								while (internal_state.alive == GL::parallel::impl::alive_state::is_booting) {} // wait until we stop booting... 
 
 								// find my "final" index
 								size_t my_final_index = threadID;
-								for (int i = 0; i < internal_state.numThreads; ++i) {
+								for (int i = 0; i < 1; ++i) {
 									if (internal_state.threads[i].thread_index == GL::util::get_thread_id()) {
 										// found me		
 										my_final_index = i;
@@ -1008,7 +1005,7 @@ namespace GL {
 								}
 
 								long long previousSuccess = GL::clock::ns();
-								while ((internal_state.alive == GL::parallel::impl::alive_state::is_alive) && (internal_state.threads[my_final_index].thread_alive == GL::parallel::impl::alive_state::is_alive)) {
+								while ((internal_state.alive == GL::parallel::impl::alive_state::is_alive) && (internal_state.threads[my_final_index].thread_state == GL::parallel::impl::alive_state::is_alive)) {
 									work(); // Work until no more jobs are found		
 									if (long long check = GL::clock::ns(); (check - previousSuccess) > 16000) {
 										auto lock{ std::unique_lock(internal_state.wakeMutex) };
@@ -1016,8 +1013,9 @@ namespace GL {
 										previousSuccess = GL::clock::ns();
 									}
 								}
-							} }, 0, 0, GL::parallel::impl::alive_state::is_booting, 0.0 });
-							std::thread& worker = internal_state.threads.back().thread;
+							} }, 0, 0, GL::parallel::impl::alive_state::is_booting, 0.0 }).thread;
+							await_local_boot = 1;
+							while (await_local_boot == 1) {}
 
 #ifdef _WIN32
 							// Do Windows-specific thread setup:

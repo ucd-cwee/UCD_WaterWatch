@@ -112,25 +112,25 @@ namespace GL {
 	};
 	datetime datetime::ToStartOfMonth() const {
 		datetime out{ *this };
-		out -= GL::second(static_cast<float>(out.tm_sec()));
-		out -= GL::minute(static_cast<float>(out.tm_min()));
-		out -= GL::hour(static_cast<float>(out.tm_hour()));
-		out -= GL::day(static_cast<float>(out.tm_mday() - 1));
+		out -= GL::second(out.tm_sec());
+		out -= GL::minute(out.tm_min());
+		out -= GL::hour(out.tm_hour());
+		out -= GL::day(static_cast<long double>(out.tm_mday()) - 1.0l);
 		out -= GetUtcOffset(out);
 		return out;
 	};
 	datetime datetime::ToStartOfDay() const {
 		datetime out{ *this };
-		out -= GL::second(static_cast<float>(out.tm_sec()));
-		out -= GL::minute(static_cast<float>(out.tm_min()));
-		out -= GL::hour(static_cast<float>(out.tm_hour()));
+		out -= GL::second(out.tm_sec());
+		out -= GL::minute(out.tm_min());
+		out -= GL::hour(out.tm_hour());
 		out -= GetUtcOffset(out);
 		return out;
 	};
 	datetime datetime::ToStartOfHour() const {
 		datetime out{ *this };
-		out -= GL::second(static_cast<float>(out.tm_sec()));
-		out -= GL::minute(static_cast<float>(out.tm_min()));
+		out -= GL::second(out.tm_sec());
+		out -= GL::minute(out.tm_min());
 		return out;
 	};
 	datetime datetime::ToStartOfMinute() const {
@@ -149,23 +149,23 @@ namespace GL {
 	};
 	datetime datetime::ToEndOfDay() const {
 		datetime out{ *this };
-		out += GL::second(static_cast<float>(60 - out.tm_sec()));
-		out += GL::second(static_cast<float>((60 - out.tm_min()) * 60));
-		out += GL::second(static_cast<float>((24 - out.tm_hour()) * 3600));
+		out += GL::second(60.0l - out.tm_sec());
+		out += GL::second((60.0l - static_cast<long double>(out.tm_min())) * 60.0l);
+		out += GL::second((24.0l - static_cast<long double>(out.tm_hour())) * 3600.0l);
 		out -= GetUtcOffset(out);
 		out -= GL::millisecond(1);		
 		return out;
 	};
 	datetime datetime::ToEndOfHour() const {
 		datetime out{ *this };
-		out += GL::second(static_cast<float>(60 - out.tm_sec()));
-		out += GL::second(static_cast<float>((60 - out.tm_min()) * 60));
+		out += GL::second(60.0l - out.tm_sec());
+		out += GL::second((60.0l - static_cast<long double>(out.tm_min())) * 60);
 		out -= GL::millisecond(1);
 		return out;
 	};
 	datetime datetime::ToEndOfMinute() const {
 		datetime out{ *this };
-		out += GL::second(static_cast<float>(60 - out.tm_sec()));
+		out += GL::second(60.0l - out.tm_sec());
 		out -= GL::millisecond(1);
 		return out;
 	};
@@ -180,21 +180,21 @@ namespace GL {
 	};
 	datetime datetime::ToNextDay() const {
 		datetime out{ *this };
-		out += GL::second(static_cast<float>(60 - out.tm_sec()));
-		out += GL::second(static_cast<float>((60 - out.tm_min()) * 60));
-		out += GL::second(static_cast<float>((24 - out.tm_hour()) * 3600));
+		out += GL::second(60.0l - out.tm_sec());
+		out += GL::second((60.0l - static_cast<long double>(out.tm_min())) * 60.0l);
+		out += GL::second((24.0l - static_cast<long double>(out.tm_hour())) * 3600.0l);
 		out -= GetUtcOffset(out);
 		return out;
 	};
 	datetime datetime::ToNextHour() const {
 		datetime out{ *this };
-		out += GL::second(static_cast<float>(60 - out.tm_sec()));
-		out += GL::second(static_cast<float>((60 - out.tm_min()) * 60));
+		out += GL::second(60.0l - out.tm_sec());
+		out += GL::second((60.0l - static_cast<long double>(out.tm_min())) * 60.0l);
 		return out;
 	};
 	datetime datetime::ToNextMinute() const {
 		datetime out{ *this };
-		out += GL::second(static_cast<float>(60 - out.tm_sec()));
+		out += GL::second(60.0l - out.tm_sec());
 		return out;
 	};
 	long double datetime::tm_fractionalsec() const {

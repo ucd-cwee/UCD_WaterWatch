@@ -1,7 +1,6 @@
-#include "units.h"
-// #include <concurrent_unordered_map.h>
-#include "types.h"
 #include <map>
+#include "units.h"
+#include "types.h"
 
 #define CalculateMetricPrefixV(metric) ((long double)std::metric::num / (long double)std::metric::den)
 namespace GL {
@@ -67,4 +66,5 @@ namespace GL {
 
 #endif
 
+	static bool value_added_name{ GL::type_of<GL::value>().try_update_name("value") };
 };

@@ -1659,38 +1659,55 @@ Call to function "%s" with explicit value return failed due to incorrect paramet
                 switch (index) {
                 case 0: if constexpr (traits::numArgs > 0) return GL::type_of<std::tuple_element_t<0, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 1: if constexpr (traits::numArgs > 1) return GL::type_of<std::tuple_element_t<1, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 2: if constexpr (traits::numArgs > 2) return GL::type_of<std::tuple_element_t<2, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 3: if constexpr (traits::numArgs > 3) return GL::type_of<std::tuple_element_t<3, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 4: if constexpr (traits::numArgs > 4) return GL::type_of<std::tuple_element_t<4, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 5: if constexpr (traits::numArgs > 5) return GL::type_of<std::tuple_element_t<5, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 6: if constexpr (traits::numArgs > 6) return GL::type_of<std::tuple_element_t<6, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 7: if constexpr (traits::numArgs > 7) return GL::type_of<std::tuple_element_t<7, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 8: if constexpr (traits::numArgs > 8) return GL::type_of<std::tuple_element_t<8, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 9: if constexpr (traits::numArgs > 9) return GL::type_of<std::tuple_element_t<9, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 10: if constexpr (traits::numArgs > 10) return GL::type_of<std::tuple_element_t<10, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 11: if constexpr (traits::numArgs > 11) return GL::type_of<std::tuple_element_t<11, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 12: if constexpr (traits::numArgs > 12) return GL::type_of<std::tuple_element_t<12, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 13: if constexpr (traits::numArgs > 13) return GL::type_of<std::tuple_element_t<13, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 14: if constexpr (traits::numArgs > 14) return GL::type_of<std::tuple_element_t<14, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 15: if constexpr (traits::numArgs > 15) return GL::type_of<std::tuple_element_t<15, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 default:
                     return GL::type_of<GL::undefined>();
+                    break;
                 }
             };
             GL::type const& returns() const override {
