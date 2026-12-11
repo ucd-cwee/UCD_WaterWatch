@@ -71,6 +71,11 @@ namespace GL {
                 if (actual_args[i]) arguments[i] = *actual_args[i];
                 else arguments[i] = GL::type_of<GL::undefined>();
         };
+        Function(Function const&) = default;
+        Function(Function &&) noexcept = default;
+        Function& operator=(Function const&) = delete;
+        Function& operator=(Function &&) noexcept = delete;
+        ~Function() = default;
 
     private:
         GL::string returns_string() const {
@@ -144,13 +149,16 @@ namespace GL {
             bool UseSimplifiedArguments = ptr->UseSimplifiedArguments;
             ([&] { // unwrap the parameter pack and copy the relevant data
                 if constexpr (std::is_same_v<decltype(args), any const&>)
-                    std::memcpy((&reinterpret_cast<any*>(&buf[0])[position++]), &args, sizeof(any));
+                    if (!UseSimplifiedArguments) { new (&reinterpret_cast<any*>(&buf[0])[position++]) any(args); }
+                    else { std::memcpy((&reinterpret_cast<any*>(&buf[0])[position++]), &args, sizeof(any)); }                    
                 else if constexpr (std::is_same_v<decltype(args), any&>)
-                    std::memcpy((&reinterpret_cast<any*>(&buf[0])[position++]), &args, sizeof(any));
+                    if (!UseSimplifiedArguments) { new (&reinterpret_cast<any*>(&buf[0])[position++]) any(args); }
+                    else { std::memcpy((&reinterpret_cast<any*>(&buf[0])[position++]), &args, sizeof(any)); }
                 else if constexpr (std::is_same_v<decltype(args), any&&>)
                     new (&reinterpret_cast<any*>(&buf[0])[position++]) any(std::forward<any>(args));
                 else if constexpr (std::is_same_v<std::decay_t<decltype(args)>, any>)
-                    std::memcpy((&reinterpret_cast<any*>(&buf[0])[position++]), &args, sizeof(any));
+                    if (!UseSimplifiedArguments) { new (&reinterpret_cast<any*>(&buf[0])[position++]) any(args); }
+                    else { std::memcpy((&reinterpret_cast<any*>(&buf[0])[position++]), &args, sizeof(any)); }
                 else if constexpr (std::is_same_v<decltype(args), atomic_any const&>)
                     new (&reinterpret_cast<any*>(&buf[0])[position++]) any(args);
                 else if constexpr (std::is_same_v<decltype(args), atomic_any&>)
@@ -160,7 +168,7 @@ namespace GL {
                 else if constexpr (std::is_same_v<std::decay_t<decltype(args)>, atomic_any>)
                     new (&reinterpret_cast<any*>(&buf[0])[position++]) any(args);
                 else if (UseSimplifiedArguments)
-                    new (&reinterpret_cast<any*>(&buf[0])[position++]) any(0, &args, GL::type_of<decltype(args)>());
+                    new (&reinterpret_cast<any*>(&buf[0])[position++]) any(0ul, const_cast<void*>(reinterpret_cast<const void*>(&args)), GL::type_of<decltype(args)>());
                 else
                     new (&reinterpret_cast<any*>(&buf[0])[position++]) any(any::instance(std::forward<decltype(args)>(args)));
                 }(), ...);
@@ -231,6 +239,7 @@ Arity error at call of Function "%.*s" at Argument #%i "%.*s". Number of provide
         // Convenience function that will allow the user to easily call a proxy function with arguments asynchronously.
         // Will automatically add default parameters if the number of arguments is less than required. 
         // Does NOT handle type-conversions and assumes perfect type matches, INCLUDING WITH THE DEFAULT VALUES.
+        // This path forces the use of any(...) wrapping, meaning it may be much slower than the normal path. 
         template<typename T = void, typename... Args> decltype(auto) async_call(Args&&... args) const {
             unsigned char buf[sizeof(any) * 16];
             struct wrapper {

@@ -204,7 +204,7 @@ protected:
 			constexpr std::size_t num_input_params = std::tuple_size_v< ArgumentTypes>;
 			if constexpr (num_input_params >= num_function_args) return Is + 1;
 			else {
-				constexpr std::size_t num_dynamic_args = num_function_args - num_input_params;
+				constexpr std::size_t num_dynamic_args = num_function_args - num_input_params;				
 				if constexpr ((Is == 0) && dispatch_multiple) return 0;
 				else if constexpr (Is >= num_dynamic_args) return (Is - num_dynamic_args) + 1;
 				else if constexpr (dispatch_multiple) return -((long)Is);
@@ -263,12 +263,13 @@ protected:
 		};
 
 		template <std::size_t... Is>
-		static void do_supplement_caching(impl::job_argument& _args, std::index_sequence<Is...>) {
+		__declspec(noinline) static void do_supplement_caching(impl::job_argument& _args, std::index_sequence<Is...>) {
 			([&](auto i_constant) {
 				// 1. Extract the current loop index as a constexpr value
 				constexpr std::size_t Is_val = decltype(i_constant)::value;
 				constexpr long ProcessingState = DetermineProcessingState<Is_val>();
 				if constexpr (ProcessingState == 0) {
+					static_assert(Is_val == 0, "Iteration index must always be the first variable, when used.");
 					// multiple dispatch index
 					static_assert(CanHandleConversion<
 						size_t,
@@ -277,6 +278,11 @@ protected:
 					FunctionTraits::supplement_caching<Is_val>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[Is_val], static_cast<char*>(_args.group_memory));
 				}
 				else if constexpr (ProcessingState > 0) {
+					constexpr std::size_t num_parents = std::tuple_size_v<ParentReturnType>;
+					constexpr std::size_t num_function_args = FunctionTraits::numArgs;
+					constexpr std::size_t num_input_params = std::tuple_size_v< ArgumentTypes>;
+					constexpr std::size_t num_dynamic_args = (num_function_args >= num_input_params) ? (num_function_args - num_input_params) : 0ull;
+
 					// _arguments
 					constexpr std::size_t argument_index = (size_t)(ProcessingState - 1); // note that this is the direct argument index. 
 
@@ -284,11 +290,24 @@ protected:
 						std::tuple_element_t< argument_index, ArgumentTypes>,
 						std::tuple_element_t<Is_val, FunctionTraits::argType>
 					>(), "Was unable to handle type conversion");
-					if constexpr (DetermineProcessingState<0>() == 0)
-						FunctionTraits::supplement_caching<Is_val>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[argument_index + 1], static_cast<char*>(_args.group_memory));
-					else
-						if constexpr (argument_index == 0)
-							FunctionTraits::perform_caching<Is_val>(&static_cast<id::TaskBase*>(_args.task_memory)->_arguments[0], static_cast<char*>(_args.group_memory));
+
+					static_assert(argument_index < num_input_params, "Bad index");
+					static_assert((num_input_params + int(DetermineProcessingState<0>() == 0)) <= 16, "Too many provided arguments -- unable to handle with the current, hard-written limit");
+
+#ifdef _DEBUG
+					if (static_cast<id::TaskBase*>(_args.task_memory)->_arguments[argument_index + int(DetermineProcessingState<0>() == 0)].type() == GL::type_of<void>()) throw std::runtime_error(std::string("ERROR AT ") + std::to_string(__FILE__) + ":" + std::to_string(__LINE__));
+#endif
+
+					FunctionTraits::supplement_caching<Is_val>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[argument_index + int(DetermineProcessingState<0>() == 0)], static_cast<char*>(_args.group_memory));
+
+					//if constexpr (DetermineProcessingState<0>() == 0) 
+					//	if constexpr (argument_index == 0)
+					//		FunctionTraits::perform_caching<Is_val>(&static_cast<id::TaskBase*>(_args.task_memory)->_arguments[0], static_cast<char*>(_args.group_memory));
+					//	// FunctionTraits::supplement_caching<Is_val>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[argument_index + 1], static_cast<char*>(_args.group_memory));
+					//else
+					//	if constexpr (argument_index == 0)
+					//		FunctionTraits::perform_caching<Is_val>(&static_cast<id::TaskBase*>(_args.task_memory)->_arguments[0], static_cast<char*>(_args.group_memory));
+					//	// FunctionTraits::supplement_caching<Is_val>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[argument_index], static_cast<char*>(_args.group_memory));
 				}
 				else if constexpr (ProcessingState < 0) {
 					// parents
@@ -300,7 +319,7 @@ protected:
 					>(), "Was unable to handle type conversion");
 					FunctionTraits::supplement_caching<Is_val>(id::get_id(static_cast<id::TaskBase*>(_args.task_memory)->_parent_uuid[absolute_parent_index]).data._result, static_cast<char*>(_args.group_memory));
 				}
-				}(std::integral_constant<std::size_t, Is>{}), ...); // Fold expression over the comma operator
+			}(std::integral_constant<std::size_t, Is>{}), ...); // Fold expression over the comma operator
 		}
 
 		static void update_dispatch_index(impl::job_argument& _args) {
@@ -312,8 +331,7 @@ protected:
 				}
 				else 
 					*static_cast<std::decay_t<std::tuple_element_t<0, typename FunctionTraits::argType>>*>(static_cast<id::TaskBase*>(_args.task_memory)->_arguments[0].ptr()) = 
-					    _args.job_index + static_cast<id::TaskBase*>(_args.task_memory)->_offset;
-				
+					    _args.job_index + static_cast<id::TaskBase*>(_args.task_memory)->_offset;	
 				
 				//([&](auto i_constant) {
 				//	constexpr std::size_t Is_val = decltype(i_constant)::value;
@@ -333,7 +351,7 @@ protected:
 			}
 		}
 
-		static void DoTask(impl::job_argument& _args) {
+		__declspec(noinline) static void DoTask(impl::job_argument& _args) {
 			if (_args.group_index == 0) {
 				for (auto& parent_id : static_cast<id::TaskBase*>(_args.task_memory)->_parent_uuid)
 					if ((parent_id & id::INV_FLAGS) > 0)
@@ -405,54 +423,59 @@ protected:
 			return Task(GL::interlocked::exchange(const_cast<unsigned long&>(this->id()), 0ul)); // does not increment or decrement
 		};
 
-		template <size_t offset>
-		struct wrapper {
-			template <std::size_t... Is, typename... Args>
-			static void processPackWithIndices(id::TaskBase& Base, std::index_sequence<Is...>, Args&&... args) {
-				auto processItem = [](id::TaskBase& Base, auto I, auto&& item) {
-					using from_t = std::decay_t<decltype(item)>;
-					if constexpr ((decltype(I)::value + offset) < FunctionTraits::numArgs) {
-						using to_t = std::tuple_element_t<decltype(I)::value + offset, typename FunctionTraits::argType>;
 
-						if constexpr (std::is_same_v<std::decay_t<from_t>, GL::any> || std::is_same_v<std::decay_t<from_t>, GL::atomic_any>) {
-							// provided an "any", and therefore the type information is already lost.
-							Base._arguments[decltype(I)::value + offset] = std::forward<std::decay_t<from_t>>(item);
-						}
-						else if constexpr (std::is_same_v<typename GL::type_erasure::get_type< std::decay_t<from_t> >::type, typename GL::type_erasure::get_type< std::decay_t<to_t> >::type>) {
-							// the "any" casting should be able to handle this conversion automatically, since the underlying types match. 
-							Base._arguments[decltype(I)::value + offset] = GL::any::instance(std::forward<std::decay_t<decltype(item)>>(item));
-						}
-						else if constexpr (std::is_same_v<std::decay_t<to_t>, GL::any> || std::is_same_v<std::decay_t<to_t>, GL::atomic_any>) {
-							// requesting an "any", and therefore the type information will be thrown away. Accept whatever we got.
-							Base._arguments[decltype(I)::value + offset] = GL::any::instance(std::forward<std::decay_t<decltype(item)>>(item));
-						}
-						else if constexpr (std::is_convertible_v<from_t, to_t>) {
-							// requesting an "any", and therefore the type information will be thrown away. Accept whatever we got.
-							Base._arguments[decltype(I)::value + offset] = GL::any::instance((to_t)std::forward<std::decay_t<decltype(item)>>(item));
-						}
-						else if constexpr (std::is_convertible_v<from_t, typename GL::type_erasure::get_type< to_t >::type>) {
-							// requesting an "any", and therefore the type information will be thrown away. Accept whatever we got.
-							Base._arguments[decltype(I)::value + offset] = GL::any::instance((typename GL::type_erasure::get_type< to_t >::type)std::forward<std::decay_t<decltype(item)>>(item));
-						}
-						else if constexpr (std::is_convertible_v<typename GL::type_erasure::get_type< from_t >::type, to_t>) {
-							// requesting an "any", and therefore the type information will be thrown away. Accept whatever we got.
-							Base._arguments[decltype(I)::value + offset] = GL::any::instance((to_t)GL::any::instance(std::forward<std::decay_t<decltype(item)>>(item)).cast<typename GL::type_erasure::get_type< from_t >::type>());
-						}
-						else {
-							auto err = GL::printf("Was not able to handle the conversion for the provided types at index %i: ", (int)decltype(I)::value) + GL::type_of<from_t>().name() + " to " + GL::type_of<to_t>().name();
-							throw std::runtime_error(err.to_string());
-							// static_assert(false, "Was not able to handle the conversion from the provided types");
-						}
+		template <std::size_t... Iss, typename... Args>
+		__declspec(noinline) static void processPackWithIndices(id::TaskBase& Base, std::index_sequence<Iss...>, Args&&... args) {
+			auto processItem = [](id::TaskBase& Base, auto I, auto&& item) {
+				constexpr std::size_t num_parents = std::tuple_size_v<ParentReturnType>;
+				constexpr std::size_t num_function_args = FunctionTraits::numArgs;
+				constexpr std::size_t num_input_params = std::tuple_size_v< ArgumentTypes>;
+				constexpr std::size_t num_dynamic_args = (num_function_args >= num_input_params) ? (num_function_args - num_input_params) : 0ull;
+				constexpr size_t uses_iteration_index = (DetermineProcessingState<0>() == 0) ? 1ull : 0ull;
+				constexpr size_t Is = decltype(I)::value;
+				using from_t = std::decay_t<decltype(item)>;
+				if constexpr ((decltype(I)::value + num_dynamic_args) < FunctionTraits::numArgs) {
+					using to_t = std::tuple_element_t<decltype(I)::value + num_dynamic_args, typename FunctionTraits::argType>;
+
+					if constexpr (std::is_same_v<std::decay_t<from_t>, GL::any> || std::is_same_v<std::decay_t<from_t>, GL::atomic_any>) {
+						// provided an "any", and therefore the type information is already lost.
+						Base._arguments[decltype(I)::value + uses_iteration_index] = std::forward<std::decay_t<from_t>>(item);
+					}
+					else if constexpr (std::is_same_v<typename GL::type_erasure::get_type< std::decay_t<from_t> >::type, typename GL::type_erasure::get_type< std::decay_t<to_t> >::type>) {
+						// the "any" casting should be able to handle this conversion automatically, since the underlying types match. 
+						Base._arguments[decltype(I)::value + uses_iteration_index] = GL::any::instance(std::forward<std::decay_t<decltype(item)>>(item));
+					}
+					else if constexpr (std::is_same_v<std::decay_t<to_t>, GL::any> || std::is_same_v<std::decay_t<to_t>, GL::atomic_any>) {
+						// requesting an "any", and therefore the type information will be thrown away. Accept whatever we got.
+						Base._arguments[decltype(I)::value + uses_iteration_index] = GL::any::instance(std::forward<std::decay_t<decltype(item)>>(item));
+					}
+					else if constexpr (std::is_convertible_v<from_t, to_t>) {
+						// requesting an "any", and therefore the type information will be thrown away. Accept whatever we got.
+						Base._arguments[decltype(I)::value + uses_iteration_index] = GL::any::instance((to_t)std::forward<std::decay_t<decltype(item)>>(item));
+					}
+					else if constexpr (std::is_convertible_v<from_t, typename GL::type_erasure::get_type< to_t >::type>) {
+						// requesting an "any", and therefore the type information will be thrown away. Accept whatever we got.
+						Base._arguments[decltype(I)::value + uses_iteration_index] = GL::any::instance((typename GL::type_erasure::get_type< to_t >::type)std::forward<std::decay_t<decltype(item)>>(item));
+					}
+					else if constexpr (std::is_convertible_v<typename GL::type_erasure::get_type< from_t >::type, to_t>) {
+						// requesting an "any", and therefore the type information will be thrown away. Accept whatever we got.
+						Base._arguments[decltype(I)::value + uses_iteration_index] = GL::any::instance((to_t)GL::any::instance(std::forward<std::decay_t<decltype(item)>>(item)).cast<typename GL::type_erasure::get_type< from_t >::type>());
 					}
 					else {
-						auto err = GL::printf("Bad indexes: v%i + o%i >= %i from ", (int)decltype(I)::value, (int)offset, (int)FunctionTraits::numArgs) + GL::type_of<from_t>().name();
+						auto err = GL::printf("Was not able to handle the conversion for the provided types at index %i: ", (int)decltype(I)::value) + GL::type_of<from_t>().name() + " to " + GL::type_of<to_t>().name();
 						throw std::runtime_error(err.to_string());
 						// static_assert(false, "Was not able to handle the conversion from the provided types");
 					}
-				};
-				((processItem(Base, std::integral_constant<std::size_t, Is>{}, std::forward<Args>(args))), ...);
+				}
+				else {
+					auto err = GL::printf("Bad indexes: v%i + o%i >= %i from ", (int)decltype(I)::value, (int)uses_iteration_index, (int)FunctionTraits::numArgs) + GL::type_of<from_t>().name();
+					throw std::runtime_error(err.to_string());
+					// static_assert(false, "Was not able to handle the conversion from the provided types");
+				}
 			};
+			((processItem(Base, std::integral_constant<std::size_t, Iss>{}, std::forward<Args>(args))), ...);
 		};
+		
 	};
 	template<typename Func, typename, typename... Args> friend decltype(auto) async(Func const& func, Args&&...  args);
 	template<typename Func, typename... Args> friend decltype(auto) async(size_t start, size_t end, Func const& func, Args&&...  args);
@@ -476,7 +499,7 @@ public:
 		}
 		else {
 			for (int i = 0; i < 16/*traits::numArgs*/; ++i) Base._arguments[i] = nullptr;
-			decltype(out)::template wrapper<num_dynamic_args>::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
+			decltype(out)::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
 			if constexpr (decltype(out)::template DetermineProcessingState<0>() == 0)
 				Base._arguments[0] = GL::any::instance(std::decay_t<std::tuple_element_t<0, typename traits::argType>>{});
 		}
@@ -496,7 +519,6 @@ public:
 						child_base._deferred_dispatch(child_uuid, child_base);
 			}
 		}
-		// out.Dispatch(Base);
 		return out.AsTask();
 	};
 	template<typename Func, typename = std::enable_if_t<std::is_empty_v<Func>>, typename... Args> decltype(auto) then(Func const& func, Args&&...  args) const {
@@ -517,7 +539,7 @@ public:
 		}
 		else {
 			for (int i = 0; i < 16/*traits::numArgs*/; ++i) Base._arguments[i] = nullptr;
-			decltype(out)::template wrapper<num_dynamic_args>::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
+			decltype(out)::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
 			if constexpr (decltype(out)::template DetermineProcessingState<0>() == 0)
 				Base._arguments[0] = GL::any::instance(std::decay_t<std::tuple_element_t<0, typename traits::argType>>{});
 		}
@@ -537,7 +559,6 @@ public:
 						child_base._deferred_dispatch(child_uuid, child_base);
 			}
 		}
-		// out.Dispatch(Base);
 		return out.AsTask();
 	};
 	template<typename R, typename Func, typename = std::enable_if_t<std::is_empty_v<Func>>, typename... Args> decltype(auto) and_then(Task<R> const& and_after, Func const& func, Args&&...  args) const {
@@ -559,7 +580,7 @@ public:
 		}
 		else {
 			for (int i = 0; i < 16/*traits::numArgs*/; ++i) Base._arguments[i] = nullptr;
-			decltype(out)::template wrapper<num_dynamic_args>::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
+			decltype(out)::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
 			if constexpr (decltype(out)::template DetermineProcessingState<0>() == 0)
 				Base._arguments[0] = GL::any::instance(std::decay_t<std::tuple_element_t<0, typename traits::argType>>{});
 		}
@@ -596,7 +617,6 @@ public:
 			}
 		}
 
-		// out.Dispatch(Base);
 		return out.AsTask();
 	};
 	template<typename R1, typename R2, typename Func, typename = std::enable_if_t<std::is_empty_v<Func>>, typename... Args> decltype(auto) and_then(Task<R1> const& and_after1, Task<R2> const& and_after2, Func const& func, Args&&...  args) const {
@@ -619,7 +639,7 @@ public:
 		}
 		else {
 			for (int i = 0; i < 16/*traits::numArgs*/; ++i) Base._arguments[i] = nullptr;
-			decltype(out)::template wrapper<num_dynamic_args>::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
+			decltype(out)::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
 			if constexpr (decltype(out)::template DetermineProcessingState<0>() == 0)
 				Base._arguments[0] = GL::any::instance(std::decay_t<std::tuple_element_t<0, typename traits::argType>>{});
 		}
@@ -671,7 +691,6 @@ public:
 			}
 		}
 
-		// out.Dispatch(Base);
 		return out.AsTask();
 	};
 
@@ -693,7 +712,7 @@ template<typename Func, typename = std::enable_if_t<std::is_empty_v<Func>>, type
 		else if constexpr (sizeof...(Args) >= traits::numArgs) {
 			// user provided all of the arguments.
 			for (int i = 0; i < 16/*traits::numArgs*/; ++i) Base._arguments[i] = nullptr;
-			decltype(out)::template wrapper<0>::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
+			decltype(out)::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
 		}
 		else {
 			// no parent and no index.
@@ -724,7 +743,7 @@ template<typename Func, typename... Args> decltype(auto) async(size_t start, siz
 		else if constexpr (sizeof...(Args) >= traits::numArgs) {
 			// user provided all of the arguments.
 			for (int i = 0; i < 16/*traits::numArgs*/; ++i) Base._arguments[i] = nullptr;
-			decltype(out)::template wrapper<0>::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
+			decltype(out)::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
 		}
 		else {
 			// no parent but potentially uses an index.
@@ -732,7 +751,7 @@ template<typename Func, typename... Args> decltype(auto) async(size_t start, siz
 			static_assert(std::is_convertible_v<size_t, std::tuple_element_t<0, typename traits::argType>>, "The first argument was assumed to be an iteration index, but was unable to be converted");
 			static_assert(std::is_pod_v<std::decay_t<std::tuple_element_t<0, typename traits::argType>>>, "The first argument was assumed to be an iteration index, which must be handled using a POD-type");
 			Base._arguments[0] = GL::any::instance(std::decay_t<std::tuple_element_t<0, typename traits::argType>>{});
-			decltype(out)::template wrapper<1>::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
+			decltype(out)::processPackWithIndices(Base, std::make_index_sequence<sizeof...(Args)>{}, std::forward<Args>(args)...);
 		}
 		//GL::interlocked::increment(out_ticket.count);
 		out.Dispatch(Base);

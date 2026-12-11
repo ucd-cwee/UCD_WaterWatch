@@ -448,120 +448,129 @@ namespace GL {
 #if 1 // the "cache" is a collection of previously-casted pointers. Should perform better when using multi-dispatch jobs (e.g. 0..1'000'000)
         static constexpr bool requires_undo_caching = requires_undo_caching_impl();
         static constexpr auto cache_size_total = CacheSize();
-        template<size_t skipFirstN = 0> static void perform_caching(const any* begin, char* ptr) {
+
+        template<size_t skipFirstN = 0> __declspec(noinline) static void perform_caching(const any* begin, char* ptr) {
             if constexpr (numArgs > 0) {
                 char(&buffer)[cache_size_total] = *reinterpret_cast<char(*)[cache_size_total]>(ptr);
                 if constexpr (numArgs >= 16 && skipFirstN < 16) {
                     if constexpr (std::is_same_v<cache_type<15>, GL::any> || std::is_same_v<cache_type<15>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<15>()])) cache_type<15>(begin[15].cast<cache_type<15>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<15>()])) cache_type<15>(begin[15/* - skipFirstN */].cast<cache_type<15>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<15>()])) cache_type<15>(begin[15].cast<cache_type<15>>());
+                        new (static_cast<void*>(&buffer[CacheSize<15>()])) cache_type<15>(begin[15/* - skipFirstN */].cast<cache_type<15>>());
                 }
                 if constexpr (numArgs >= 15 && skipFirstN < 15) {
                     if constexpr (std::is_same_v<cache_type<14>, GL::any> || std::is_same_v<cache_type<14>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<14>()])) cache_type<14>(begin[14].cast<cache_type<14>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<14>()])) cache_type<14>(begin[14/* - skipFirstN */].cast<cache_type<14>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<14>()])) cache_type<14>(begin[14].cast<cache_type<14>>());
+                        new (static_cast<void*>(&buffer[CacheSize<14>()])) cache_type<14>(begin[14/* - skipFirstN */].cast<cache_type<14>>());
                 }
                 if constexpr (numArgs >= 14 && skipFirstN < 14) {
                     if constexpr (std::is_same_v<cache_type<13>, GL::any> || std::is_same_v<cache_type<13>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<13>()])) cache_type<13>(begin[13].cast<cache_type<13>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<13>()])) cache_type<13>(begin[13/* - skipFirstN */].cast<cache_type<13>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<13>()])) cache_type<13>(begin[13].cast<cache_type<13>>());
+                        new (static_cast<void*>(&buffer[CacheSize<13>()])) cache_type<13>(begin[13/* - skipFirstN */].cast<cache_type<13>>());
                 }
                 if constexpr (numArgs >= 13 && skipFirstN < 13) {
                     if constexpr (std::is_same_v<cache_type<12>, GL::any> || std::is_same_v<cache_type<12>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<12>()])) cache_type<12>(begin[12].cast<cache_type<12>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<12>()])) cache_type<12>(begin[12/* - skipFirstN */].cast<cache_type<12>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<12>()])) cache_type<12>(begin[12].cast<cache_type<12>>());
+                        new (static_cast<void*>(&buffer[CacheSize<12>()])) cache_type<12>(begin[12/* - skipFirstN */].cast<cache_type<12>>());
                 }
                 if constexpr (numArgs >= 12 && skipFirstN < 12) {
                     if constexpr (std::is_same_v<cache_type<11>, GL::any> || std::is_same_v<cache_type<11>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<11>()])) cache_type<11>(begin[11].cast<cache_type<11>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<11>()])) cache_type<11>(begin[11/* - skipFirstN */].cast<cache_type<11>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<11>()])) cache_type<11>(begin[11].cast<cache_type<11>>());
+                        new (static_cast<void*>(&buffer[CacheSize<11>()])) cache_type<11>(begin[11/* - skipFirstN */].cast<cache_type<11>>());
                 }
                 if constexpr (numArgs >= 11 && skipFirstN < 11) {
                     if constexpr (std::is_same_v<cache_type<10>, GL::any> || std::is_same_v<cache_type<10>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<10>()])) cache_type<10>(begin[10].cast<cache_type<10>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<10>()])) cache_type<10>(begin[10/* - skipFirstN */].cast<cache_type<10>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<10>()])) cache_type<10>(begin[10].cast<cache_type<10>>());
+                        new (static_cast<void*>(&buffer[CacheSize<10>()])) cache_type<10>(begin[10/* - skipFirstN */].cast<cache_type<10>>());
                 }
                 if constexpr (numArgs >= 10 && skipFirstN < 10) {
                     if constexpr (std::is_same_v<cache_type<9>, GL::any> || std::is_same_v<cache_type<9>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<9>()])) cache_type<9>(begin[9].cast<cache_type<9>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<9>()])) cache_type<9>(begin[9/* - skipFirstN */].cast<cache_type<9>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<9>()])) cache_type<9>(begin[9].cast<cache_type<9>>());
+                        new (static_cast<void*>(&buffer[CacheSize<9>()])) cache_type<9>(begin[9/* - skipFirstN */].cast<cache_type<9>>());
                 }
                 if constexpr (numArgs >= 9 && skipFirstN < 9) {
                     if constexpr (std::is_same_v<cache_type<8>, GL::any> || std::is_same_v<cache_type<8>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<8>()])) cache_type<8>(begin[8].cast<cache_type<8>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<8>()])) cache_type<8>(begin[8/* - skipFirstN */].cast<cache_type<8>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<8>()])) cache_type<8>(begin[8].cast<cache_type<8>>());
+                        new (static_cast<void*>(&buffer[CacheSize<8>()])) cache_type<8>(begin[8/* - skipFirstN */].cast<cache_type<8>>());
                 }
                 if constexpr (numArgs >= 8 && skipFirstN < 8) {
                     if constexpr (std::is_same_v<cache_type<7>, GL::any> || std::is_same_v<cache_type<7>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<7>()])) cache_type<7>(begin[7].cast<cache_type<7>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<7>()])) cache_type<7>(begin[7/* - skipFirstN */].cast<cache_type<7>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<7>()])) cache_type<7>(begin[7].cast<cache_type<7>>());
+                        new (static_cast<void*>(&buffer[CacheSize<7>()])) cache_type<7>(begin[7/* - skipFirstN */].cast<cache_type<7>>());
                 }
                 if constexpr (numArgs >= 7 && skipFirstN < 7) {
                     if constexpr (std::is_same_v<cache_type<6>, GL::any> || std::is_same_v<cache_type<6>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<6>()])) cache_type<6>(begin[6].cast<cache_type<6>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<6>()])) cache_type<6>(begin[6/* - skipFirstN */].cast<cache_type<6>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<6>()])) cache_type<6>(begin[6].cast<cache_type<6>>());
+                        new (static_cast<void*>(&buffer[CacheSize<6>()])) cache_type<6>(begin[6/* - skipFirstN */].cast<cache_type<6>>());
                 }
                 if constexpr (numArgs >= 6 && skipFirstN < 6) {
                     if constexpr (std::is_same_v<cache_type<5>, GL::any> || std::is_same_v<cache_type<5>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<5>()])) cache_type<5>(begin[5].cast<cache_type<5>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<5>()])) cache_type<5>(begin[5/* - skipFirstN */].cast<cache_type<5>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<5>()])) cache_type<5>(begin[5].cast<cache_type<5>>());
+                        new (static_cast<void*>(&buffer[CacheSize<5>()])) cache_type<5>(begin[5/* - skipFirstN */].cast<cache_type<5>>());
                 }
                 if constexpr (numArgs >= 5 && skipFirstN < 5) {
                     if constexpr (std::is_same_v<cache_type<4>, GL::any> || std::is_same_v<cache_type<4>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<4>()])) cache_type<4>(begin[4].cast<cache_type<4>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<4>()])) cache_type<4>(begin[4/* - skipFirstN */].cast<cache_type<4>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<4>()])) cache_type<4>(begin[4].cast<cache_type<4>>());
+                        new (static_cast<void*>(&buffer[CacheSize<4>()])) cache_type<4>(begin[4/* - skipFirstN */].cast<cache_type<4>>());
                 }
                 if constexpr (numArgs >= 4 && skipFirstN < 4) {
                     if constexpr (std::is_same_v<cache_type<3>, GL::any> || std::is_same_v<cache_type<3>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<3>()])) cache_type<3>(begin[3].cast<cache_type<3>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<3>()])) cache_type<3>(begin[3/* - skipFirstN */].cast<cache_type<3>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<3>()])) cache_type<3>(begin[3].cast<cache_type<3>>());
+                        new (static_cast<void*>(&buffer[CacheSize<3>()])) cache_type<3>(begin[3/* - skipFirstN */].cast<cache_type<3>>());
                 }
                 if constexpr (numArgs >= 3 && skipFirstN < 3) {
                     if constexpr (std::is_same_v<cache_type<2>, GL::any> || std::is_same_v<cache_type<2>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<2>()])) cache_type<2>(begin[2].cast<cache_type<2>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<2>()])) cache_type<2>(begin[2/* - skipFirstN */].cast<cache_type<2>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<2>()])) cache_type<2>(begin[2].cast<cache_type<2>>());
+                        new (static_cast<void*>(&buffer[CacheSize<2>()])) cache_type<2>(begin[2/* - skipFirstN */].cast<cache_type<2>>());
                 }
                 if constexpr (numArgs >= 2 && skipFirstN < 2) {
                     if constexpr (std::is_same_v<cache_type<1>, GL::any> || std::is_same_v<cache_type<1>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<1>()])) cache_type<1>(begin[1].cast<cache_type<1>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<1>()])) cache_type<1>(begin[1/* - skipFirstN */].cast<cache_type<1>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<1>()])) cache_type<1>(begin[1].cast<cache_type<1>>());
+                        new (static_cast<void*>(&buffer[CacheSize<1>()])) cache_type<1>(begin[1/* - skipFirstN */].cast<cache_type<1>>());
                 }
                 if constexpr (numArgs >= 1 && skipFirstN < 1) {
                     if constexpr (std::is_same_v<cache_type<0>, GL::any> || std::is_same_v<cache_type<0>, GL::atomic_any>)
-                        new (static_cast<void*>(&buffer[CacheSize<0>()])) cache_type<0>(begin[0].cast<cache_type<0>>(), true);
+                        new (static_cast<void*>(&buffer[CacheSize<0>()])) cache_type<0>(begin[0/* - skipFirstN */].cast<cache_type<0>>(), true);
                     else
-                        new (static_cast<void*>(&buffer[CacheSize<0>()])) cache_type<0>(begin[0].cast<cache_type<0>>());
+                        new (static_cast<void*>(&buffer[CacheSize<0>()])) cache_type<0>(begin[0/* - skipFirstN */].cast<cache_type<0>>());
                 }
             }
         };
-        template<size_t which = 0> static void supplement_caching(GL::any const& item, char* ptr) {
+        template<size_t which = 0> __declspec(noinline) static void supplement_caching(GL::any const& item, char* ptr) {
             if constexpr (numArgs > 0) {
                 char(&buffer)[cache_size_total] = *reinterpret_cast<char(*)[cache_size_total]>(ptr);
-                if constexpr (std::is_same_v<cache_type<which>, GL::any> || std::is_same_v<cache_type<which>, GL::atomic_any>)
+
+#ifdef _DEBUG
+                if (item.type() == GL::type_of<void>()) throw std::runtime_error(std::string("ERROR AT ") + std::to_string(__FILE__) + ":" + std::to_string(__LINE__));
+#endif
+
+                if constexpr (std::is_same_v<cache_type<which>, GL::any> || std::is_same_v<cache_type<which>, GL::atomic_any>) {
                     new (static_cast<void*>(&buffer[CacheSize<which>()])) cache_type<which>(item.cast<cache_type<which>>(), true);
-                else
+                }
+                else {
                     new (static_cast<void*>(&buffer[CacheSize<which>()])) cache_type<which>(item.cast<cache_type<which>>());
+                }
             }
         };
-        template<size_t which = 0> static void override_caching(void* item, char* ptr) {
+        template<size_t which = 0> __declspec(noinline) static void override_caching(void* item, char* ptr) {
             if constexpr (numArgs > 0) {
                 char(&buffer)[cache_size_total] = *reinterpret_cast<char(*)[cache_size_total]>(ptr);
-                static_assert(std::is_same_v<cache_type<which>, GL::any> || std::is_same_v<cache_type<which>, GL::atomic_any> == false, "Cannot use override with Any type");           
+                static_assert(std::is_same_v<cache_type<which>, GL::any> || std::is_same_v<cache_type<which>, GL::atomic_any> == false, "Cannot use override with Any type");
+                static_assert(std::is_pod_v<cache_type<which>>, "override must only be used with POD-types");
                 new (static_cast<void*>(&buffer[CacheSize<which>()])) cache_type<which>(static_cast<cache_type<which>>(item));
             }
         };
@@ -1535,38 +1544,55 @@ Call to function "%s" with explicit value return failed due to incorrect paramet
                 switch (index) {
                 case 0: if constexpr (traits::numArgs > 0) return GL::type_of<std::tuple_element_t<0, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 1: if constexpr (traits::numArgs > 1) return GL::type_of<std::tuple_element_t<1, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 2: if constexpr (traits::numArgs > 2) return GL::type_of<std::tuple_element_t<2, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 3: if constexpr (traits::numArgs > 3) return GL::type_of<std::tuple_element_t<3, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 4: if constexpr (traits::numArgs > 4) return GL::type_of<std::tuple_element_t<4, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 5: if constexpr (traits::numArgs > 5) return GL::type_of<std::tuple_element_t<5, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 6: if constexpr (traits::numArgs > 6) return GL::type_of<std::tuple_element_t<6, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 7: if constexpr (traits::numArgs > 7) return GL::type_of<std::tuple_element_t<7, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 8: if constexpr (traits::numArgs > 8) return GL::type_of<std::tuple_element_t<8, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 9: if constexpr (traits::numArgs > 9) return GL::type_of<std::tuple_element_t<9, typename traits::argType>>();
                       else return GL::type_of<GL::undefined>();
+                    break;
                 case 10: if constexpr (traits::numArgs > 10) return GL::type_of<std::tuple_element_t<10, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 11: if constexpr (traits::numArgs > 11) return GL::type_of<std::tuple_element_t<11, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 12: if constexpr (traits::numArgs > 12) return GL::type_of<std::tuple_element_t<12, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 13: if constexpr (traits::numArgs > 13) return GL::type_of<std::tuple_element_t<13, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 14: if constexpr (traits::numArgs > 14) return GL::type_of<std::tuple_element_t<14, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 case 15: if constexpr (traits::numArgs > 15) return GL::type_of<std::tuple_element_t<15, typename traits::argType>>();
                        else return GL::type_of<GL::undefined>();
+                    break;
                 default:
                     return GL::type_of<GL::undefined>();
+                    break;
                 }
             };
             GL::type const& returns() const override {

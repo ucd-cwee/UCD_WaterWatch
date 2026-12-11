@@ -130,9 +130,14 @@ namespace GL {
             // static GL::type_hash_t out{ default_hash_code };
             return out;
         };
+        static GL::type_hash_t const& void_cpp_hash_code() noexcept {
+            static constexpr GL::type_hash_t cpp_modifier{ type::Qualifiers::CppType };
+            static GL::type_hash_t out{ void_hash_code() | ((cpp_modifier << impl::cached_type::OFFSET) & impl::cached_type::MAGIC_MASK1) };
+            return out;
+        };
 
     public:
-        type() noexcept : hash{ void_hash_code() } {};
+        type() noexcept : hash{ void_cpp_hash_code() } {};
         explicit type(GL::type_hash_t _hash) noexcept : hash{ _hash } {};
         type(type const&) noexcept = default;
         type(type &&) noexcept = default;
@@ -833,8 +838,8 @@ namespace GL {
         };
 
         any(unsigned long uuid, void* data, GL::type const& type) noexcept : m_uuid{ uuid }, m_type{ type }, m_ptr{ data } {};
-        any() noexcept : m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {};
-        any(std::nullptr_t) noexcept : m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {};
+        any() noexcept : m_uuid{ 0 }, m_type(), m_ptr{ nullptr } {};
+        any(std::nullptr_t) noexcept : m_uuid{ 0 }, m_type(), m_ptr{ nullptr } {};
         any(any const& rhs) noexcept : m_uuid{ rhs.m_uuid & uuid::INV_FLAGS }, m_type{ rhs.m_type }, m_ptr{ rhs.m_ptr } { if (m_uuid > 0) GL::interlocked::increment(uuid::get_uuid(m_uuid).count); };
         // declares that the parent will NOT go out-of-scope before this child does. That guarrantee allows us to skip a increment and decrement call to the counter. 
         any(any const& rhs, bool) noexcept : m_uuid{ rhs.m_uuid | uuid::TEMPORARY }, m_type{ rhs.m_type }, m_ptr{ rhs.m_ptr } {};
@@ -1118,9 +1123,9 @@ namespace GL {
         };
 
         atomic_any(unsigned long uuid, void* data, GL::type const& type) noexcept : mut(), m_uuid{ uuid }, m_type{ type }, m_ptr{ data } {};
-        atomic_any() noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {};
-        atomic_any(std::nullptr_t) noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr } {};
-        atomic_any(atomic_any const& rhs) noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr }
+        atomic_any() noexcept : mut(), m_uuid{ 0 }, m_type(), m_ptr{ nullptr } {};
+        atomic_any(std::nullptr_t) noexcept : mut(), m_uuid{ 0 }, m_type(), m_ptr{ nullptr } {};
+        atomic_any(atomic_any const& rhs) noexcept : mut(), m_uuid{ 0 }, m_type(), m_ptr{ nullptr }
         {
             if (1) {
                 std::shared_lock locked(rhs.mut);
@@ -1131,7 +1136,7 @@ namespace GL {
             if (m_uuid > 0) GL::interlocked::increment(uuid::get_uuid(m_uuid).count);
         };
         // declares that the parent will NOT go out-of-scope before this child does. That guarrantee allows us to skip a increment and decrement call to the counter. 
-        atomic_any(atomic_any const& rhs, bool) noexcept : mut(), m_uuid{ 0 }, m_type{ 0 }, m_ptr{ nullptr }
+        atomic_any(atomic_any const& rhs, bool) noexcept : mut(), m_uuid{ 0 }, m_type(), m_ptr{ nullptr }
         {
             std::shared_lock locked(rhs.mut);
             m_uuid = rhs.m_uuid | uuid::TEMPORARY;

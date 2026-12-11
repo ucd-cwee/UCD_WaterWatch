@@ -292,7 +292,7 @@ namespace GL {
 							}
 						};
 					} data{ ToDo, start };
-					impl::Dispatch(ctx, static_cast<size_t>(end - start), &IterData::DoTask, static_cast<void*>(&data));
+					impl::Dispatch(ctx, static_cast<size_t>(end) - static_cast<size_t>(start), &IterData::DoTask, static_cast<void*>(&data));
 				}
 				else {
 					struct IterData {
@@ -309,11 +309,11 @@ namespace GL {
 								(void)data._to_do(t);
 							}
 							else {
-								(void)data._to_do((std::tuple_element_t<0, typename f_t::arguments>)(static_cast<iteratorType>(_args.job_index) + data._start));
+								(void)data._to_do(static_cast<std::tuple_element_t<0, typename f_t::arguments>>(_args.job_index) + static_cast<std::tuple_element_t<0, typename f_t::arguments>>(data._start));
 							}
 						};
 					} data{ ToDo, start };
-					impl::Dispatch(ctx, static_cast<size_t>(end - start), &IterData::DoTask, static_cast<void*>(&data));
+					impl::Dispatch(ctx, static_cast<size_t>(end) - static_cast<size_t>(start), &IterData::DoTask, static_cast<void*>(&data));
 				}
 				impl::Wait(ctx);
 #endif

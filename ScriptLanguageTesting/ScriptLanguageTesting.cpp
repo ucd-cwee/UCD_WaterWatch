@@ -481,10 +481,11 @@ int main() {
             std::cout << std::endl;
         }
 
+        std::cout << "\n";
         if (auto LHS = GL::any::instance(0_ft); GL::parallel::async(0, 1'000, [](size_t i, GL::any const& lhs) -> GL::any {
             ++lhs.cast<GL::foot>();
             return lhs;
-        }, LHS).get().cast<GL::foot>() != 1'000_ft) std::cout << "MATH AINT MATHIN #1\n";
+        }, LHS).get().cast<GL::foot>() != 1'000_ft) std::cout << GL::printf("MATH AINT MATHIN #%i\n", (int)__LINE__);
 
         using namespace GL::literals;
         std::cout << 10_n << std::endl;        
@@ -632,6 +633,94 @@ int main() {
                 GL::nanosecond t1((long double)GL::clock::ns());
                 std::cout << GL::second(t1 - t0) << std::endl;
                 if (result != 200.0) std::cout << "MATH AINT MATHIN #4\n";
+            }).wait();
+        }
+        
+        std::cout << "\n\n";
+        if (1) {
+            struct ex {
+                static auto function(size_t i) -> int { return (int)i; };
+            };
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 10'000'000, [](size_t i) -> int {
+                return ex::function(i);
+            }).and_then(job1, [](int const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+            }).wait();
+        }
+        if (1) {
+            auto wrapped = GL::make_shared_forwarded(GL::wrap_function(GL::Function::function_wrapper_s{ "", {}, "", false}, [](size_t i) -> int {
+                return (int)i;
+            }));
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 10'000'000, [](size_t i, GL::Function const& func) -> int {
+                return func.do_call<int>(i);
+            }, wrapped).and_then(job1, [](int const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+            }).wait();
+        }
+        if (1) {
+            auto wrapped = GL::make_shared_forwarded(GL::wrap_function(GL::Function::function_wrapper_s{ "", {}, "", true}, [](size_t i) -> int {
+                return (int)i;
+            }));            
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 10'000'000, [](size_t i, GL::Function const& func) -> int {
+                return func.do_call<int>(i);
+            }, wrapped).and_then(job1, [](int const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+            }).wait();
+        }
+
+        std::cout << "\n\n";
+        if (1) {
+            struct ex {
+                static auto function(size_t i, GL::nanosecond const&) -> int { return (int)i; };
+            };
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 10'000'000, [](size_t i, GL::any const& r) -> int {
+                return ex::function(i, r.cast<GL::nanosecond>());
+            }).and_then(job1, [](int const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+            }).wait();
+        }
+        if (1) {
+            auto wrapped = GL::make_shared_forwarded(GL::wrap_function(GL::Function::function_wrapper_s{ "", {}, "", false }, [](size_t i, GL::nanosecond const&) -> int {
+                return (int)i;
+            }));
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 10'000'000, [](size_t i, GL::nanosecond const& r, GL::Function const& func) -> int {
+                return func.do_call<int>(i, r);
+            }, wrapped).and_then(job1, [](int const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
+            }).wait();
+        }
+        if (1) {
+            auto wrapped = GL::make_shared_forwarded(GL::wrap_function(GL::Function::function_wrapper_s{ "", {}, "", true }, [](size_t i, GL::nanosecond const&) -> int {
+                return (int)i;
+            }));
+            auto job1 = GL::parallel::async([]() -> GL::nanosecond {
+                return GL::nanosecond((long double)GL::clock::ns());
+            });
+            job1.then(0, 10'000'000, [](size_t i, GL::any const& r, GL::Function const& func) -> int {
+                return func.do_call<int>(i, r);
+            }, wrapped).and_then(job1, [](int const& result, GL::nanosecond const& t0) {
+                GL::nanosecond t1((long double)GL::clock::ns());
+                std::cout << GL::second(t1 - t0) << std::endl;
             }).wait();
         }
 
@@ -2093,9 +2182,6 @@ int main() {
 
 
     }
-
-
-
 
 #if 0
     while (false) {
