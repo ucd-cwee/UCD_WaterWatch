@@ -188,13 +188,16 @@ Arity error at call of Function "%.*s" at Argument #%i "%.*s". Number of provide
 
             defer(position = 0; ([&] { // unwrap the parameter pack and unload the non-reference data
                 if constexpr (std::is_same_v<decltype(args), any const&>)
-                    position++;
+                    if (UseSimplifiedArguments) { position++; }
+                    else { reinterpret_cast<any*>(&buf[0])[position++].~any(); }
                 else if constexpr (std::is_same_v<decltype(args), any&>)
-                    position++;
+                    if (UseSimplifiedArguments) { position++; }
+                    else { reinterpret_cast<any*>(&buf[0])[position++].~any(); }
                 else if constexpr (std::is_same_v<decltype(args), any&&>)
                     reinterpret_cast<any*>(&buf[0])[position++].~any();
                 else if constexpr (std::is_same_v<std::decay_t<decltype(args)>, any>)
-                    position++;
+                    if (UseSimplifiedArguments) { position++; }
+                    else { reinterpret_cast<any*>(&buf[0])[position++].~any(); }
                 else if constexpr (std::is_same_v<decltype(args), atomic_any const&>)
                     reinterpret_cast<any*>(&buf[0])[position++].~any();
                 else if constexpr (std::is_same_v<decltype(args), atomic_any&>)

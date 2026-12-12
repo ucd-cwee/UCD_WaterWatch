@@ -102,8 +102,10 @@ public:
 	Task(std::nullptr_t) : iTask(nullptr) {};
 	Task(Task const& rhs) : iTask(rhs.id()) { if (m_uuid > 0) GL::interlocked::increment(id::get_id(m_uuid).count); };
 	Task(Task const& rhs, bool) : iTask(rhs.id() | id::TEMPORARY) {};
-	Task(Task&& rhs) noexcept : iTask(GL::interlocked::exchange(const_cast<unsigned long&>(rhs.id()), 0ul)) {};
-	//template <typename T> Task(Task<T>&& rhs) noexcept : iTask(GL::interlocked::exchange(const_cast<unsigned long&>(rhs.id()), 0ul)) {};
+	// Task(Task&& rhs) noexcept : iTask(GL::interlocked::exchange(const_cast<unsigned long&>(rhs.id()), 0ul)) {};
+	template <typename T> Task(Task<T>&& rhs) noexcept : iTask(GL::interlocked::exchange(const_cast<unsigned long&>(rhs.id()), 0ul)) {
+		static_assert(std::is_same_v<T, GL::any> || std::is_same_v<T, GL::atomic_any> || std::is_same_v<T, ReturnType>, "Inbound type must be implicitely convertable to this Task's ReturnType or a type erasure class");
+	};
 
 	Task const& operator=(Task const& rhs) {
 		if ((this->m_uuid & id::TEMPORARY) == 0)

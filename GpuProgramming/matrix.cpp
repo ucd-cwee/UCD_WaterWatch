@@ -3537,13 +3537,11 @@ namespace GL {
         template <typename T> matrix<char> matrix<T>::ASCII() const {
             static auto func_name{ GL::string("ASCII") + GL::string(opencl_impl::type_name<T>()) };
             static std::vector<char> chars{ []() {
-                std::vector<char> chars{
-                    'Q', '&', '@', '$', 'B', 'M', 'W', '8', 'h', 'k', '%', '#', '0', 'O', 'b', 'd', 'p', 'q', 'w', 'm', 'Z',
-                    'C', 'U', 'X', 'I', 'a', 'o', 'z', 'c', 'f', 'Y', 'v', 'u', 'n', 'x', 'r', 'L', 'J', 'j', 't', '|',
-                    '[', ']', '(', ')', '/', '\\', '1', '{', '}', 'i', 'l', '<', '>', '?', '*', '+', '~', '!',
-                    '\"', '^', ';', ':', '_', '-', ',', '\'', '.', '`', ' '
-                };
-                std::reverse(chars.begin(), chars.end());
+                const char* buffer = "$@B%8&WM#*oahkbdpqwmZO0QLCJUYXIzcvunxrjft/\\|()1{}[]?+il<>!;:. ";
+                std::vector<char> chars(
+                    std::make_reverse_iterator(buffer + ::strlen(buffer)),
+                    std::make_reverse_iterator(buffer)
+                );
                 return chars;
             }() };
             static auto ramp{ matrix<char>::from_vector(chars) };
@@ -3930,6 +3928,7 @@ namespace GL {
             todo(GL::GPU::matrix<long>());
             todo(GL::GPU::matrix<unsigned long>());
             todo(GL::GPU::matrix<float>());
+            // todo(GL::GPU::matrix<double>());
         };
         template <typename T> void do_precompile(GL::GPU::matrix<T> const&) {
             // matrix<T>::maximum_allocation_size();

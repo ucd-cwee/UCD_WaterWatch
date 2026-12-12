@@ -8,6 +8,7 @@
 #include <functional>
 #include <tuple>
 #include <concurrent_vector.h>
+
 #include "util.h"
 #include "thread_object.h"
 #include "atomic_shared_ptr.h"

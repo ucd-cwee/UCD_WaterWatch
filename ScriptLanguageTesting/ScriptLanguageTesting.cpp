@@ -255,6 +255,148 @@ namespace GL {
 };
 
 #include "../GpuProgramming/matrix.h"
+namespace GL {
+    template<typename T>
+    class gpu_matrix {
+        template<typename U> friend class gpu_matrix;
+
+    protected:
+        static constexpr bool is_unit = std::is_base_of_v<GL::value, T> && !std::is_same_v<GL::value, T>;
+        static decltype(auto) predetermine_inner_type() {
+            if constexpr (std::is_arithmetic_v<T>) {
+                if constexpr (std::is_floating_point_v<T>) {
+                    return static_cast<float*>(nullptr);
+                }
+                else if constexpr (std::is_unsigned_v<T>) {
+                    if constexpr (sizeof(T) >= sizeof(unsigned long)) return static_cast<unsigned long*>(nullptr);
+                    else if constexpr (sizeof(T) >= sizeof(unsigned int)) return static_cast<unsigned int*>(nullptr);
+                    else return static_cast<unsigned char*>(nullptr);
+                }
+                else {
+                    if constexpr (sizeof(T) >= sizeof(long)) return static_cast<long*>(nullptr);
+                    else if constexpr (sizeof(T) >= sizeof(int)) return static_cast<int*>(nullptr);
+                    else return static_cast<char*>(nullptr);
+                }
+            }
+            else if constexpr (is_unit) {
+                return static_cast<float*>(nullptr);
+            }
+            else {
+                static_assert(false, "Did not recognize the requested matrix type");
+            }
+        };
+        using storage_t = std::remove_pointer_t<typename GL::parallel::impl::function_traits<decltype(std::function(&predetermine_inner_type))>::result_type>;
+        using mat_t = GL::GPU::matrix<storage_t>;
+        GL::parallel::single_threaded::Task<mat_t> current_task;
+
+    public:
+        struct dimensions {
+            unsigned int X;
+            unsigned int Y;
+            unsigned int Z;
+        };
+
+        // normal constructor
+        //explicit gpu_matrix(dimensions d) {
+        //    current_task = GL::parallel::single_threaded::async([](dimensions const& d) -> mat_t {
+        //        return mat_t(GL::GPU::dimensions{ d.X, d.Y, d.Z });
+        //    }, d);
+        //};
+        //// normal constructor
+        explicit gpu_matrix(unsigned int X, unsigned int Y = 1, unsigned int Z = 1) {
+            current_task = GL::parallel::single_threaded::async([](dimensions const& d) -> mat_t {
+                 return mat_t(GL::GPU::dimensions{ d.X, d.Y, d.Z });
+            }, dimensions{ X,Y,Z });
+        };
+        // empty constructor
+        gpu_matrix() 
+            : current_task(GL::parallel::single_threaded::async([]() -> mat_t {
+                 return mat_t();
+            })) 
+        {};
+        // weak copy of another matrix. Shares a reference to the same, underlying matrix.        
+        gpu_matrix(gpu_matrix const& rhs) 
+            : current_task(rhs.current_task) 
+        {};
+        gpu_matrix& operator=(gpu_matrix const& rhs) {
+            current_task = rhs.current_task;
+        };
+        ~gpu_matrix() = default;
+
+        template <typename U>
+        gpu_matrix<T>& operator+=(gpu_matrix<U> const& rhs) {
+            if constexpr (std::is_same_v<T, U>) {
+                current_task = current_task.and_then(rhs.current_task, [](GL::any const& LHS, GL::any const& RHS) -> GL::any {
+                    LHS.cast<mat_t>() += RHS.cast<gpu_matrix<U>::mat_t>();
+                    return LHS;
+                });
+            }
+            else if constexpr (is_unit && gpu_matrix<U>::is_unit) {
+                GL::value::confirm_unary_arithmetic_constexpr<T, U>();
+                current_task = current_task.and_then(rhs.current_task, [](GL::any const& LHS, GL::any const& RHS) -> GL::any {
+                    if constexpr (GL::value::is_scalar_constexpr<T>()) {
+                        LHS.cast<mat_t>() += RHS.cast<gpu_matrix<U>::mat_t>();
+                    }
+                    else if constexpr (GL::value::is_scalar_constexpr<U>()) {
+                        LHS.cast<mat_t>() += RHS.cast<gpu_matrix<U>::mat_t>();
+                    }
+                    else if constexpr (GL::value::identical_units_constexpr<U, T>()) {
+                        LHS.cast<mat_t>() += RHS.cast<gpu_matrix<U>::mat_t>();
+                    }
+                    else if constexpr (GL::value::same_si_units_constexpr<U, T>()) {
+                        constexpr double premult = (double)(U::conversion_ratio * T::inverted_conversion_ratio);
+                        constexpr double premad = (double)((U::conversion_translation * (U::conversion_ratio * T::inverted_conversion_ratio)) - T::conversion_translation);
+                        if constexpr (premad == 0.0) {
+                            if constexpr (premult == 1.0) LHS.cast<mat_t>() += RHS.cast<gpu_matrix<U>::mat_t>();                            
+                            else LHS.cast<mat_t>() += (RHS.cast<gpu_matrix<U>::mat_t>() * (storage_t)premult);
+                        }
+                        else {
+                            if constexpr (premult == 1.0) LHS.cast<mat_t>() += (RHS.cast<gpu_matrix<U>::mat_t>() + (storage_t)premad);
+                            else LHS.cast<mat_t>() += ((RHS.cast<gpu_matrix<U>::mat_t>() * (storage_t)premult) + (storage_t)premad);
+                        }
+                    }
+                    else {
+                        static_assert(false, "Normal arithmetic failed due to incompatible non-scalar value");
+                    }
+                    return LHS;
+                });
+            }
+            else {
+                current_task = current_task.and_then(rhs.current_task, [](GL::any const& LHS, GL::any const& RHS) -> GL::any {
+                    LHS.cast<mat_t>() += RHS.cast<gpu_matrix<U>::mat_t>().cast<storage_t>();
+                    return LHS;
+                });
+            }
+            return *this;
+        };
+
+        //gpu_matrix& operator=(T rhs);
+        gpu_matrix& operator+=(T rhs) {
+            current_task = current_task.then([](GL::any const& LHS, T const& RHS) -> GL::any {
+                LHS.cast<mat_t>() += (storage_t)RHS;                
+                return LHS;
+            }, rhs);
+            return *this;
+        };
+        //gpu_matrix& operator-=(T rhs);
+        //gpu_matrix& operator*=(T rhs);
+        //gpu_matrix& operator/=(T rhs);
+
+        T operator[](unsigned int n) const {
+            return current_task.then([](mat_t const& LHS, unsigned int RHS) -> T {
+                storage_t out = LHS[RHS];
+                return (T)out;
+            }, n).get();
+        };
+
+
+
+    };
+};
+
+
+
+
 
 using namespace GL::literals;
 //static constexpr auto a1 = GL::value::si_unit::calc_si_hash(2, 1, -3, -2, 0, 0);
@@ -487,6 +629,68 @@ int main() {
             return lhs;
         }, LHS).get().cast<GL::foot>() != 1'000_ft) std::cout << GL::printf("MATH AINT MATHIN #%i\n", (int)__LINE__);
 
+
+        if (1) {
+            GL::gpu_matrix<float> mat1(100u, 100u, 1u);
+            mat1 += 1.0f;
+            GL::gpu_matrix<float> mat2(100u, 100u, 1u);
+            mat2 += 5.0f;
+            mat1 += mat2;
+            if (mat1[0] != 6.0f) {
+                std::cout << GL::printf("MATH AINT MATHIN #%i\n", (int)__LINE__);
+            };
+        }
+        if (1) {
+            GL::gpu_matrix<float> mat1(100u, 100u, 1u);
+            mat1 += 1.0f;
+            GL::gpu_matrix<int> mat2(100u, 100u, 1u);
+            mat2 += 5;
+            mat1 += mat2;
+            if (mat1[0] != 6.0f) {
+                std::cout << GL::printf("MATH AINT MATHIN #%i\n", (int)__LINE__);
+            };
+        }
+        if (1) {
+            GL::gpu_matrix<GL::foot> mat1(100u, 100u, 1u);
+            mat1 += 1.0_ft;
+            GL::gpu_matrix<GL::foot> mat2(100u, 100u, 1u);
+            mat2 += 5.0_ft;
+            mat1 += mat2;
+            if (mat1[0] != 6.0_ft) {
+                std::cout << GL::printf("MATH AINT MATHIN #%i\n", (int)__LINE__);
+            };
+        }
+        if (1) {
+            GL::gpu_matrix<GL::foot> mat1(100u, 100u, 1u);
+            mat1 += 1.0_ft;
+            GL::gpu_matrix<GL::meter> mat2(100u, 100u, 1u);
+            mat2 += GL::meter(5.0_ft);
+            mat1 += mat2;
+            if (mat1[0] != 6.0_ft) {
+                std::cout << mat1[0] << std::endl;
+                std::cout << GL::printf("MATH AINT MATHIN #%i\n", (int)__LINE__);
+            };
+        }
+        if (1) {
+            GL::gpu_matrix<GL::foot> mat1(100u, 100u, 1u);
+            mat1 += 100.0_ft;
+            GL::gpu_matrix<GL::meter> mat2(100u, 100u, 1u);
+            mat2 += GL::meter(100.0_ft);
+            mat1 += mat2;
+            if (mat1[0] != 200.0_ft) {
+                std::cout << mat1[0] << std::endl;
+                std::cout << GL::printf("MATH AINT MATHIN #%i\n", (int)__LINE__);
+            };
+        }
+
+
+
+
+
+
+
+
+
         using namespace GL::literals;
         std::cout << 10_n << std::endl;        
         std::cout << 10_ft * 10.0l << std::endl;
@@ -658,7 +862,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 10'000'000, [](size_t i, GL::Function const& func) -> int {
+            job1.then(0, 1'000'000, [](size_t i, GL::Function const& func) -> int {
                 return func.do_call<int>(i);
             }, wrapped).and_then(job1, [](int const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());
@@ -702,7 +906,7 @@ int main() {
             auto job1 = GL::parallel::async([]() -> GL::nanosecond {
                 return GL::nanosecond((long double)GL::clock::ns());
             });
-            job1.then(0, 10'000'000, [](size_t i, GL::nanosecond const& r, GL::Function const& func) -> int {
+            job1.then(0, 1'000'000, [](size_t i, GL::nanosecond const& r, GL::Function const& func) -> int {
                 return func.do_call<int>(i, r);
             }, wrapped).and_then(job1, [](int const& result, GL::nanosecond const& t0) {
                 GL::nanosecond t1((long double)GL::clock::ns());
@@ -723,14 +927,12 @@ int main() {
                 std::cout << GL::second(t1 - t0) << std::endl;
             }).wait();
         }
+        
 
-        return 0;
+        // return 0;
 
-
-
-
-
-
+        // Conway's Game of Life
+        // Demonstrates using the GPU matrix with the GL::parallel::single_threaded::async tools for a real-time simulation. 
         if (1) {
             using namespace GL;
             using namespace GL::GPU;
@@ -779,32 +981,22 @@ int main() {
             // Run the game of life            
             for (;;) {
                 SetConsoleCursorPosition(GetStdHandle(STD_OUTPUT_HANDLE), { 0, 0 });
-                //std::cout << sw.cast<GL::stopwatch>().t0 << " b4 reset " << sw.cast<GL::stopwatch>().t1 << "\n";
                 sw.cast<GL::stopwatch>().reset();
-                //std::cout << sw.cast<GL::stopwatch>().t0 << " after reset " << sw.cast<GL::stopwatch>().t1 << "\n";
 
-                screen_task = screen_task.then(/*0, 1, */[](/*long long i*/) {
+                screen_task = screen_task.then([]() {
                     CONSOLE_SCREEN_BUFFER_INFO screen;
                     GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &screen);                    
                     return screen;
                 });
-                screen_task.wait();
 
-                //std::cout << sw.cast<GL::stopwatch>().t0 << " @ " << __LINE__ << ": " << sw.cast<GL::stopwatch>().t1 << "\n";
-
-                auto new_screen_dimensions_task = screen_task.then(/*0, 1, */[](/*long long i, */CONSOLE_SCREEN_BUFFER_INFO const& screen, GL::stopwatch& sw) {
-                    //std::cout << sw.t0 << " @ " << __LINE__ << ": " << sw.t1 << "\n";
+                auto new_screen_dimensions_task = screen_task.then([](CONSOLE_SCREEN_BUFFER_INFO const& screen, GL::stopwatch& sw) {
                     return screen_dimensions{
                         ((screen.dwSize.X > 1) ? (screen.dwSize.X / 2) : 1),
                         ((screen.dwSize.Y > 3) ? screen.dwSize.Y - 3 : 1)
                     };
                 }, sw);
-                new_screen_dimensions_task.wait();
-
-                //std::cout << sw.cast<GL::stopwatch>().t0 << " @ " << __LINE__ << ": " << sw.cast<GL::stopwatch>().t1 << "\n";
 
                 auto window_update_task = game_dimension_task.and_then(new_screen_dimensions_task, state_task, [](screen_dimensions& old_dimensions, screen_dimensions const& new_dimensions, matrix<unsigned int>& state, GL::stopwatch& sw, std::deque<float>& framerates) -> screen_dimensions {
-                    //std::cout << sw.t0 << " @ " << __LINE__ << ": " << sw.t1 << "\n";
                     if ((old_dimensions.w != new_dimensions.w) || (old_dimensions.h != new_dimensions.h)) {
                         old_dimensions.w = new_dimensions.w;
                         old_dimensions.h = new_dimensions.h;
@@ -816,33 +1008,23 @@ int main() {
                     }                    
                     return old_dimensions;
                 }, sw, framerates);
-                window_update_task.wait();
-
-                //std::cout << sw.cast<GL::stopwatch>().t0 << " @ " << __LINE__ << ": " << sw.cast<GL::stopwatch>().t1 << "\n";
 
                 auto nHood_task = window_update_task.and_then(state_task, kernel_task, [](screen_dimensions const& game_size, matrix<unsigned int>& state, matrix_kernel<float>& kernel) {
-                    // return state.convolve(static_matrix_kernel<float>{ &kernel });
-                    return state.convolve(kernel);
+                    return state.convolve(static_matrix_kernel<float>{ &kernel });
+                    // return state.convolve(kernel);
                 });
-                nHood_task.wait();
-
-                //std::cout << sw.cast<GL::stopwatch>().t0 << " @ " << __LINE__ << ": " << sw.cast<GL::stopwatch>().t1 << "\n";
 
                 // Generate conditions for life
                 // state == 1 && nHood < 2 ->> state = 0
                 // state == 1 && nHood > 3 ->> state = 0
                 // else if state == 1 ->> state = 1
                 // state == 0 && nHood == 3 ->> state = 1
-                auto C0_task = nHood_task.then(0, 1, [](long long i, matrix<unsigned int> const& nHood) {
-                    return nHood == 2;
+                auto C0_task = nHood_task.then([](matrix<unsigned int> const& nHood) { 
+                    return nHood == 2; 
                 });
-                auto C1_task = nHood_task.then(0, 1, [](long long i, matrix<unsigned int> const& nHood) {
-                    return nHood == 3;
+                auto C1_task = nHood_task.then([](matrix<unsigned int> const& nHood) { 
+                    return nHood == 3; 
                 });
-                C0_task.wait();
-                C1_task.wait();
-
-                //std::cout << sw.cast<GL::stopwatch>().t0 << " @ " << __LINE__ << ": " << sw.cast<GL::stopwatch>().t1 << "\n";
 
                 //auto a0 = (state == 1) && (nHood < 2);  // Die of under population
                 //auto a1 = (state > 0) && (C0 || C1);   // Continue to live
@@ -852,9 +1034,6 @@ int main() {
                     state *= C0;
                     state += C1;
                 });
-                update_state_task.wait();
-
-                // std::cout << sw.cast<GL::stopwatch>().t0 << " @ " << __LINE__ << ": " << sw.cast<GL::stopwatch>().t1 << "\n";
 
                 class MatrixImage {
                 public:
@@ -894,28 +1073,21 @@ int main() {
                         //auto kernel = matrix<float>::guassian_kernel<13, 13>();
                         while ((current->size(0) > 1) && (current->size(1) > 1)) {
                             //auto blurred = current->convolve(kernel);
-                            //mip_maps.push_back(blurred.resize_stretch(std::floorf(((float)blurred.size(0) / 2.0f) + 0.5), std::floorf(((float)blurred.size(1) / 2.0f) + 0.5), 1)); //  current->halfsize<false>());
+                            //mip_maps.push_back(blurred.resize_stretch((unsigned int)std::floorf(((float)blurred.size(0) / 2.0f) + 0.5f), (unsigned int)std::floorf(((float)blurred.size(1) / 2.0f) + 0.5f), 1u)); //  current->halfsize<false>());
 
                             mip_maps.push_back(current->halfsize()); // faster but less accurate
-                            current = &mip_maps[mip_maps.size() - 1];
+                            current = &mip_maps.back();
                         }
                     };
 
                 };
 
-                auto print_screen_task = update_state_task.and_then(window_update_task, state_task, [](screen_dimensions const& game_size, matrix<unsigned int>& state) {
+                // update the screen
+                update_state_task.and_then(window_update_task, state_task, [](screen_dimensions const& game_size, matrix<unsigned int>& state) {
                     MatrixImage img(state.cast<float>());
                     std::cout << img.sum().resize_stretch(game_size.h, game_size.w, 1).ASCII().to_string({}, true) << std::endl;
-                });
-                print_screen_task.wait();
-
-                // std::cout << sw.cast<GL::stopwatch>().t0 << " @ " << __LINE__ << ": " << sw.cast<GL::stopwatch>().t1 << "\n";
-                size_t i = static_cast<size_t>(GL::util::rand(1'000, 9'998));
-                print_screen_task.then(0, i, [](long long i) {
-                    /* do nothing */
-                }).then(i, i+1, [](long long i, GL::stopwatch& sw, std::deque<float>& framerates, int& frame) {
-                    auto this_frame = 1.0l / sw.stop();                    
-                    std::cout << "\n" << i << " @ " << frame << ": " << this_frame << "; ";
+                }).then([](GL::stopwatch& sw, std::deque<float>& framerates, int& frame) {
+                    auto this_frame = 1.0l / sw.stop();
                     ++frame;
 
                     if (this_frame > 1.0l) framerates.push_back((float)this_frame);
@@ -944,25 +1116,13 @@ int main() {
                     std::cout << std::flush;
                 }, sw, framerates, frame).wait();
 
-                //auto& SW = sw.cast<GL::stopwatch>();
-                ////std::cout << SW.t0 << " b4 stop 2 " << SW.t1 << "\n";
-                //while (true) {
-                //    if (SW.stop() < (1.0 / 60.0)) {
-                //        // std::cout << SW.t0 << " < " << SW.t1 << "\n";
-                //    }
-                //    else {
-                //        //std::cout << SW.t0 << " after stop 2 " << SW.t1 << "\n";
-                //        break;
-                //    }
-                //}
-
-                //while (sw.cast<GL::stopwatch>().stop() < (1.0 / 60.0)) {
-                //    std::this_thread::yield();
-                //}
+                // throttle framerate?
+                if (false) { 
+                    while (sw.cast<GL::stopwatch>().stop() < (1.0 / 60.0)) {
+                        std::this_thread::yield();
+                    }
+                }
             }
-
-
-
         }
 
         if (false) {
